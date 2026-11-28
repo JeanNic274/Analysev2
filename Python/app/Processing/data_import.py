@@ -76,14 +76,19 @@ class Data_Set_Import:
             data=np.genfromtxt(file_path,comments="#",delimiter="\t",encoding="latin-1")#,names=col_names[self.file_type]
             n_col = data.shape[1]
             if n_col <= len(names):
-            
+                
                 structured = np.empty(
                     data.shape[0],
                     dtype=[(name, "f8") for name in names]
                 )
 
                 for i, name in enumerate(names):
-                    structured[name] = data[:, i]
+                    if i < n_col:
+                        structured[name] = data[:, i]
+                    else: 
+                        if "count_raw" in structured.dtype.names:
+                            structured = rfn.drop_fields(structured, 'count_raw')
+                            
                 self.data = structured
             else: 
                 col_error = True
@@ -125,6 +130,12 @@ class Data_Set_Import:
             if 'count_raw' not in self.data.dtype.names:
                 new_names.append('count')
                 new_values.append((self.data['count1']+self.data['count2'])/self.int_time)
+        if 'count1_raw' in self.data.dtype.names:
+            if 'count_raw' not in self.data.dtype.names:
+                new_names.append('count_raw')
+                new_values.append((self.data['count1_raw']+self.data['count2_raw']))
+                new_names.append('count')
+                new_values.append((self.data['count1_raw']+self.data['count2_raw'])/self.int_time)
 
         if new_names:
             self.data = rfn.append_fields(

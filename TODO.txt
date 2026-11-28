@@ -38,6 +38,10 @@
 - [ ] bug fit keeping in memory removed dataset and saving it (cannot reproduce)
 - [ ] allow open file in browser (maybe right click)
 - [ ] wait until stable -> check all status
+- [ ] add static cmap
+- [ ] allow delete tab
+- [ ] check parent folder to keep file highlight when swapping folder
+- [ ] add error catch when loading graphs (file not found when wrong path bc of computer)
 
 
 - [ ] Add real device names (check w/ labview) to UI label

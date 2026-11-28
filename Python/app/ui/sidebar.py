@@ -177,7 +177,7 @@ class SidebarView(QWidget):
                 try:
                     dataset = Data_Set_Import(path)
                 except Exception as e:
-                    print(f'Error importing dataset: {path}.\nError: {e}')
+                    print(f'Error importing dataset: {path}.\n{e}')
                     return
             
                 self.main.selected_files[self.main.plot_area_index].append(path)
