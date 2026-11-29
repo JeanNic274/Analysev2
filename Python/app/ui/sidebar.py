@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QAbstractItemView,
     QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout
 )
-from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint
+from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint, QTimer
 from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
 
 temp_msg('loading app processing funcs 0/8')
@@ -1094,12 +1094,14 @@ class UI_NanoPos(DraggableFrame):
         self.target_inputs = {}
         self.ring_inputs = {}
         self.moving_labels = {}
-        self.val = 0
-        self._cont_thread = {}
-        self._cont_worker = {}
-
-        self.status_flags = {}
-        self.status_labels = {}
+        self.read_voltage_labels = {}
+        self.reference_labels = {}
+        self.valid_checks = {}
+        self.amplitude_labels = {}
+        self.frequency_labels = {}
+        self.amplitude_inputs = {}
+        self.frequency_inputs = {}
+        
 
         self._build()
 
@@ -1118,6 +1120,8 @@ class UI_NanoPos(DraggableFrame):
         btn_move_pan.clicked.connect(self._open_move_panel)
         header.addWidget(btn_move_pan)
         self.layout.addLayout(header)
+
+
 
         axes = {
             "X": 0,
@@ -1190,11 +1194,13 @@ class UI_NanoPos(DraggableFrame):
             amplitude.setText("40")
             amplitude.setFixedWidth(80)
             grid.addWidget(amplitude, 3, 2)
+            self.amplitude_inputs[ax] = amplitude
 
             frequency = RevertableLineEdit()
             frequency.setText("1001.46")
             frequency.setFixedWidth(80)
             grid.addWidget(frequency, 3, 3)
+            self.frequency_inputs[ax] = frequency
 
             fast_scan = QCheckBox("Fast\nScan")
             grid.addWidget(fast_scan, 3, 5)
@@ -1225,26 +1231,41 @@ class UI_NanoPos(DraggableFrame):
             self.toggles_btns[ax] = read
             grid.addWidget(read, 5, 0)
 
-            grid.addWidget(
-                QLabel("Continuous"),
-                5,
-                1,
-                1,
-                1,
-            )
-
             read_voltage = QLabel("-")
             read_voltage.setFrameShape(QFrame.StyledPanel)
+            self.read_voltage_labels[ax] = read_voltage
             grid.addWidget(read_voltage, 5, 1)
 
             reference = QLabel("-")
             reference.setFrameShape(QFrame.StyledPanel)
+            self.reference_labels[ax] = reference
             grid.addWidget(reference, 5, 2)
 
             valid = QCheckBox()
             valid.setChecked(True)
             valid.setEnabled(False)
+            self.valid_checks[ax] = valid
             grid.addWidget(valid, 5, 3)
+
+            amplitude_label = QLabel("-")
+            frequency_label = QLabel("-")
+            self.amplitude_labels[ax] = amplitude_label
+            self.frequency_labels[ax] = frequency_label
+
+            amplitude.editingFinished.connect(
+                lambda checked=False, ax=ax, field=amplitude:
+                    self._set_axis_parameter(ax, "amplitude", field.text())
+            )
+
+            frequency.editingFinished.connect(
+                lambda checked=False, ax=ax, field=frequency:
+                    self._set_axis_parameter(ax, "frequency", field.text())
+            )
+
+            ring.editingFinished.connect(
+                lambda checked=False, ax=ax, field=ring:
+                    self._set_axis_parameter(ax, "target_range", field.text())
+            )
 
             update_reference = QCheckBox()
             grid.addWidget(update_reference, 5, 4)
@@ -1293,8 +1314,11 @@ class UI_NanoPos(DraggableFrame):
             )
 
             self.layout.addWidget(axis_frame)
-        self.update_status()
             
+        self.update_status()
+        QTimer.singleShot(100, self.refresh_initial_values)
+        
+          
     def _set_pos(
         self,
         axe,
@@ -1563,6 +1587,179 @@ class UI_NanoPos(DraggableFrame):
                 "NanoPositioner control error",
                 str(exc),
             )
+
+    def _rpc_value(self, value):
+        """Unwrap normal values and reject AMC JSON-RPC error dictionaries."""
+        if isinstance(value, dict):
+            if "code" in value:
+                raise RuntimeError(
+                    f"AMC error {value.get('code')}: "
+                    f"{value.get('message', 'Unknown error')}"
+                )
+            if "result" in value:
+                return value["result"]
+        return value
+
+    def _try_axis_methods(self, owners, names, axis):
+        """
+        Try a list of method names on each AMC interface.
+
+        owner names are expected to be 'move', 'control', or 'status'.
+        """
+        for owner_name in owners:
+            owner = getattr(
+                self.main.device_nanopositionner,
+                owner_name,
+                None,
+            )
+            if owner is None:
+                continue
+
+            for name in names:
+                method = getattr(owner, name, None)
+                if not callable(method):
+                    continue
+
+                try:
+                    value = method(axis)
+
+                    # A few wrappers support no-axis calls.
+                    if isinstance(value, dict) and "code" in value:
+                        try:
+                            value = method()
+                        except Exception:
+                            raise RuntimeError(value)
+
+                    return self._rpc_value(value)
+                except (AttributeError, RuntimeError, Exception):
+                    continue
+        return None
+
+    def refresh_initial_values(self):
+        device = getattr(
+            self.main,
+            "device_nanopositionner",
+            None,
+        )
+        if device is None:
+            return
+
+        axis_mappings = (
+            ("X", 0),
+            ("Y", 2),
+            ("Z", 1),
+        )
+
+        for name, axis in axis_mappings:
+            try:
+                position = self._try_axis_methods(
+                    ("move",),
+                    (
+                        "getPosition",
+                        "getCurrentPosition",
+                    ),
+                    axis,
+                )
+                if position is not None:
+                    self.cont_labels[axis].setText(
+                        f"{float(position) / 1000:.3f}"
+                    )
+            except Exception:
+                pass
+
+            try:
+                target = self._try_axis_methods(
+                    ("move",),
+                    (
+                        "getTargetPosition",
+                        "getControlTargetPosition",
+                        "getPositionTarget",
+                    ),
+                    axis,
+                )
+                if target is not None:
+                    self.target_inputs[axis].setText(
+                        f"{float(target) / 1000:.3f}"
+                    )
+            except Exception:
+                pass
+
+            try:
+                voltage = self._try_axis_methods(
+                    ("move", "control"),
+                    (
+                        "getControlVoltage",
+                        "getVoltage",
+                        "getReadVoltage",
+                    ),
+                    axis,
+                )
+                if voltage is not None:
+                    label = self.read_voltage_labels[axis]
+                    label.setText(f"{float(voltage):.3f}")
+            except Exception:
+                pass
+
+            try:
+                reference = self._try_axis_methods(
+                    ("move", "status"),
+                    (
+                        "getReferencePosition",
+                        "getRefPosition",
+                        "getStatusReferencePosition",
+                    ),
+                    axis,
+                )
+                if reference is not None:
+                    self.reference_labels[axis].setText(
+                        f"{float(reference) / 1000:.3f}"
+                    )
+            except Exception:
+                pass
+
+            try:
+                amplitude = self._try_axis_methods(
+                    ("move", "control"),
+                    (
+                        "getControlAmplitude",
+                        "getAmplitude",
+                        "getAmplitudeV",
+                    ),
+                    axis,
+                )
+                if amplitude is not None:
+                    self.amplitude_inputs[axis].setText(
+                        f"{float(amplitude):.3f}"
+                    )
+                    ring_value = float(amplitude)
+
+                    for child in self.findChildren(RevertableLineEdit):
+                        if child is self.ring_inputs.get(axis):
+                            child.setText(f"{ring_value:.3f}")
+            except Exception:
+                pass
+
+            try:
+                frequency = self._try_axis_methods(
+                    ("move", "control"),
+                    (
+                        "getControlFrequency",
+                        "getFrequency",
+                        "getFrequencyHz",
+                    ),
+                    axis,
+                )
+                if frequency is not None:
+                    self.frequency_inputs[axis].setText(
+                        f"{float(frequency):.3f}"
+                    )
+            except Exception:
+                pass
+
+        self.update_status()
+
+
+
 
 
 class UI_FilterWheel(DraggableFrame):
