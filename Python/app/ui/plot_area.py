@@ -1,9 +1,22 @@
-from PySide6.QtWidgets import  QWidget, QVBoxLayout, QScrollArea, QLabel, QSizePolicy, QLayout, QTabWidget, QInputDialog
+import sys
+
+
+def temp_msg(msg):
+    sys.stdout.write(f'\r\033[K{msg}')
+    sys.stdout.flush()
+
+temp_msg('importing PySide6')
+from PySide6.QtWidgets import  QWidget, QVBoxLayout, QScrollArea, QLabel, QSizePolicy, QLayout, QTabWidget, QInputDialog, QPushButton, QMenu
 from PySide6.QtCore import Qt
 
+temp_msg('importing Plotting.line')
 from Python.app.Plotting.line import SpectrumPlot, TRPLPlot, LinePlot, FocusPlot
+temp_msg('importing Plotting.map')
 from Python.app.Plotting.map import MapPlot
+temp_msg('importing Processing.misc')
 from Python.app.Processing.misc import curve_number
+from Python.app.ui.tools import HistoryInputDialog
+
 
 class PlotArea(QWidget):
     def __init__(self, main_window):
@@ -133,15 +146,15 @@ class PlotArea(QWidget):
                 
     def remove_all(self):
         if self.spectrum:
-            self.spectrum.remove_all(all_lines=True)
+            self.spectrum.remove_all(all_lines=True,refresh=False)
         if self.trpl:
-            self.trpl.remove_all(all_lines=True)
+            self.trpl.remove_all(all_lines=True,refresh=False)
         if self.maps:
-            self.maps.remove_all(all_lines=True)
+            self.maps.remove_all(all_lines=True,refresh=False)
         if self.focus:
-            self.focus.remove_all(all_lines=True)
+            self.focus.remove_all(all_lines=True,refresh=False)
         if self.lineplot:
-            self.lineplot.remove_all(all_lines=True)
+            self.lineplot.remove_all(all_lines=True,refresh=False)
         self.clearLayout(self.layout)   
                  
     def clearLayout(self, layout):
@@ -176,31 +189,97 @@ class PlotAreas(QTabWidget):
         
     def _build(self):
         self.addTab(PlotArea(self.main), '1')
+        self.addTab(QWidget(), '+')
+
         self.setStyleSheet("""
             QTabBar::tab {
                 width: 60px;
             }
         """)
-        
+
+        self.tabBarClicked.connect(self._tab_clicked)
         self.tabBarDoubleClicked.connect(self._renameTabBar)
+
+        self.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tabBar().customContextMenuRequested.connect(
+            self._show_tab_context_menu
+        )
+
         self.currentChanged.connect(self._activeWidget)
         self.main.selected_files[str(self.currentIndex())] = []
-        
-        
-    def _renameTabBar(self,tab):
-        text,ok = QInputDialog.getText(self, 'Tab name', 'Rename Tab:')
+
+    def _tab_clicked(self, index):
+        if index == self.count() - 1:
+            self.add()
+
+    def _renameTabBar(self, tab):
+        if tab == self.count() - 1:
+            return
+
+        text, ok = HistoryInputDialog.getText(
+            self,
+            'Tab name',
+            'Rename Tab:',
+        )
         if ok:
-            self.setTabText(tab,text)
+            self.setTabText(tab, text)
             
     def add(self):
-        index = self.addTab(PlotArea(self.main), str(self.count()+1))
+        index = self.count() - 1
+        self.insertTab(index, PlotArea(self.main), str(index + 1))
+
         self.main.selected_files[str(index)] = []
         self.setCurrentIndex(index)
         
+        
+    def remove_tab(self, index):
+        if index == self.count() - 1:
+            return
+
+        if self.count() <= 2:
+            return
+
+        del self.main.selected_files[str(index)]
+
+        for tab_index in range(index + 1, self.count() - 1):
+            old_key = str(tab_index)
+            new_key = str(tab_index - 1)
+
+            if old_key in self.main.selected_files:
+                self.main.selected_files[new_key] = (
+                    self.main.selected_files.pop(old_key)
+                )
+
+        widget = self.widget(index)
+        self.removeTab(index)
+
+        if widget is not None:
+            widget.deleteLater()
+    
+    def _show_tab_context_menu(self, position):
+        tab = self.tabBar().tabAt(position)
+
+        if tab < 0 or tab == self.count() - 1:
+            return
+
+        menu = QMenu(self)
+        remove_action = menu.addAction("Remove Tab")
+        rename_action = menu.addAction("Rename Tab")
+
+        action = menu.exec(
+            self.tabBar().mapToGlobal(position)
+        )
+
+        if action == remove_action:
+            self.remove_tab(tab)
+        elif action == rename_action:
+            self._renameTabBar(tab)
+
     def _activeWidget(self,tab):
         self.main.plot_area = self.currentWidget()
         self.main.plot_area_index = str(self.currentIndex())
         self.main.sidebar_view._update_label()
+        self.main.sidebar_view.refresh_tree()
         
         
         

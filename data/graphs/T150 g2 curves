@@ -1,0 +1,181 @@
+{
+    "spectrum": {
+        "attributes": {
+            "xlim": null,
+            "ylim": null,
+            "title": "Power: 50 $\\mu$W",
+            "vlines": [],
+            "hlines": [],
+            "yaxis": "count_cor",
+            "groups": {
+                "0": [],
+                "1": [],
+                "2": [],
+                "3": [],
+                "4": []
+            },
+            "x_lab": "Wavelength (nm)",
+            "y_lab": "Counts/s",
+            "labels": {
+                "number": false,
+                "name": false,
+                "power": 0,
+                "pos": true,
+                "posf": 0,
+                "filter": 0
+            },
+            "toggles": {
+                "normalize": 0,
+                "annotations": [],
+                "yoffset": 0,
+                "legend": 1,
+                "xoffsets": {}
+            },
+            "fit_params": {
+                "model": "Cauchy",
+                "P_init": false,
+                "Single": false,
+                "p0s": [
+                    [
+                        420.0,
+                        450.0,
+                        1.0,
+                        430.0,
+                        1.0
+                    ]
+                ],
+                "fit_results": {},
+                "Print": true
+            }
+        },
+        "filepaths": [
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_49.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_73.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_100.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_27\\Data_261127_0_25.txt"
+        ]
+    },
+    "trpl": {
+        "attributes": {
+            "xlim": [
+                0.3,
+                7.0
+            ],
+            "ylim": null,
+            "title": "",
+            "vlines": [],
+            "hlines": [],
+            "yaxis": "count",
+            "x_lab": "Time (ns)",
+            "y_lab": "Counts/s",
+            "labels": {
+                "number": false,
+                "name": false,
+                "power": 0,
+                "pos": true,
+                "posf": 0,
+                "filter": 0
+            },
+            "toggles": {
+                "normalize": 1,
+                "annotations": [
+                    [
+                        2.4008184143222504,
+                        0.12453641456422007,
+                        "0.555 ns"
+                    ],
+                    [
+                        1.4412276214833757,
+                        0.010798959674725073,
+                        "0.284 ns"
+                    ],
+                    [
+                        2.6955498721227618,
+                        0.010798959674725073,
+                        "0.335 ns"
+                    ]
+                ],
+                "yoffset": 0,
+                "legend": 1,
+                "xoffsets": {}
+            },
+            "fit_params": {
+                "model": "Exponential",
+                "P_init": false,
+                "Single": false,
+                "p0s": [
+                    [
+                        1.2,
+                        3.0,
+                        1.0,
+                        1.0
+                    ],
+                    [
+                        1.2,
+                        3.0,
+                        1.0,
+                        1.0
+                    ],
+                    [
+                        1.2,
+                        2.6,
+                        1.0,
+                        1.0
+                    ],
+                    [
+                        1.35,
+                        4.0,
+                        1.0,
+                        1.0
+                    ]
+                ],
+                "fit_results": {
+                    "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_46.txt": {
+                        "a0_amplitude": 205.46943116103498,
+                        "a0_decay": 0.3348455099031544
+                    },
+                    "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_70.txt": {
+                        "a0_amplitude": 128.10196735857758,
+                        "a0_decay": 0.33503240962927094
+                    },
+                    "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_94.txt": {
+                        "a0_amplitude": 270.7282138923012,
+                        "a0_decay": 0.2839495552378528
+                    },
+                    "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_27\\Data_261127_0_22.txt": {
+                        "a0_amplitude": 269.8065620612592,
+                        "a0_decay": 0.55528368878436
+                    }
+                },
+                "Print": true
+            }
+        },
+        "filepaths": [
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_46.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_70.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_94.txt",
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_27\\Data_261127_0_22.txt"
+        ]
+    },
+    "maps": {
+        "attributes": {
+            "xlim": null,
+            "ylim": null,
+            "title": "title--- key error ---",
+            "vlines": [],
+            "hlines": [],
+            "yaxis": "y",
+            "x_lab": "x (\u03bcm)",
+            "y_lab": "y (\u03bcm)",
+            "labels": "labels--- key error ---",
+            "toggles": {
+                "normalize": 0,
+                "annotations": [],
+                "circles": []
+            }
+        },
+        "filepaths": [
+            "C:\\Users\\jnich\\OneDrive - USherbrooke\\Uni\\PhD\\Data\\micro-PL\\26_11_26\\Data_261126_1_89.txt"
+        ]
+    }
+}

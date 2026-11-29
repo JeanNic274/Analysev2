@@ -15,7 +15,7 @@ import numpy as np
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QAbstractItemView,
-    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox
+    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu
 )
 from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint
 from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
@@ -35,12 +35,12 @@ from Python.app.ui.DialogWindow import MovePanel
 temp_msg('loading app processing funcs 6/8')
 from Python.app.Measurements.detection import Det_Andor, Det_MH150
 from Python.app.Measurements.devices import Scanner
-temp_msg('loading app processing funcs 6/8')
+temp_msg('loading app processing funcs 7/8')
 from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, MoveWorker
 
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
-
+cmds = 0
 
 
 
@@ -107,6 +107,8 @@ class SidebarView(QWidget):
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.NoSelection)
         self.tree.setStyleSheet("""font-size: 10pt;""")
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._show_tree_context_menu)
         self.populate_tree(self.path)
         
         self.tree.itemClicked.connect(self._item_clicked)
@@ -139,20 +141,49 @@ class SidebarView(QWidget):
     
     def refresh_tree(self):
         self.populate_tree(self.path)
+        
     
-    def populate_tree(self,path):
+    def populate_tree(self, path):
         if path:
-            self.path=Path(path)
+            self.path = Path(path)
         else:
-            self.path= self.path.parent
+            self.path = self.path.parent
+
         files = browse(self.path)
         self.tree.clear()
+
+        self._tree_items_by_path = {}
+
         for file in files:
-            item = QTreeWidgetItem([file['name']])
-            item.setData(0,Qt.UserRole,file['path'])
-            item.setData(0,Qt.UserRole+1,file['is_dir'])
-            
+            item = QTreeWidgetItem([file["name"]])
+            item.setData(0, Qt.UserRole, file["path"])
+            item.setData(0, Qt.UserRole + 1, file["is_dir"])
+
+            if not file["is_dir"]:
+                self._tree_items_by_path[file["path"]] = item
+                item.setData(0, Qt.UserRole + 2, False)
+
             self.tree.addTopLevelItem(item)
+
+        self._highlight_selected_files()
+
+    def _highlight_selected_files(self):
+        current_folder = self.path
+
+        for filepath in self.main.selected_files[self.main.plot_area_index]:
+            selected_path = Path(filepath)
+
+            if selected_path.parent != current_folder:
+                continue
+
+            item = self._tree_items_by_path.get(
+                selected_path
+            )
+
+            if item is not None:
+                item.setData(0, Qt.UserRole + 2, True)
+                item.setBackground(0, QBrush(Qt.blue))
+
             
     def _set_path(self):
         path = self.path_input.text()
@@ -188,6 +219,46 @@ class SidebarView(QWidget):
                 item.setBackground(0, QBrush(Qt.blue))
             self._update_label()
         
+
+    def _show_tree_context_menu(self, position):
+        item = self.tree.itemAt(position)
+        if item is None:
+            return
+
+        path = str(item.data(0, Qt.UserRole))
+        is_dir = item.data(0, Qt.UserRole + 1)
+
+        if is_dir:
+            return
+
+        menu = QMenu(self.tree)
+        open_action = menu.addAction("Open File")
+        action = menu.exec(self.tree.viewport().mapToGlobal(position))
+
+        if action == open_action:
+            self._open_in_notepad(path)
+        
+    def _open_in_notepad(self, path):
+        path = Path(path)
+
+        if not path.is_file():
+            QMessageBox.warning(self, "File not found", str(path))
+            return
+
+        try:
+            subprocess.Popen(
+                ["notepad.exe", str(path)],
+                cwd=str(path.parent),
+            )
+        except OSError as error:
+            QMessageBox.critical(
+                self,
+                "Unable to open file",
+                f"Could not open {path.name}:\n{error}",
+            )
+        
+        
+        
     def _clear_selection(self):
         for i in range(self.tree.topLevelItemCount()):
             item = self.tree.topLevelItem(i)
@@ -209,7 +280,7 @@ class SidebarView(QWidget):
         pid = subprocess.Popen(['notepad.exe', str(path_meas)]).pid
 
     def _update_label(self):
-        files = self.main.selected_files[self.main.plot_area_index]
+        files = self.main.selected_files.get(self.main.plot_area_index)
         if not files:
             self.selected_label.setText("No files selected")
             self.selected_label.setStyleSheet("color: #aaa; font-size: 11px;")
@@ -1277,3 +1348,4 @@ class UI_FilterWheel(DraggableFrame):
     def _set_filterwheel(self,**kwargs):
         print(kwargs)
         return []
+

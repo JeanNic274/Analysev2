@@ -7,6 +7,7 @@ from PySide6.QtGui import QCloseEvent
 from Python.app.ui.DialogWindow import SpectrumFileManager, TRPLFileManager, ExperimentPicker, SaveManager
 from Python.app.Processing.misc import meastxt
 from Python.app.Processing.io import save_exp, load_exp
+from Python.app.ui.tools import MyQComboBox, HistoryInputDialog
 
 class Toolbar(QWidget):
     def __init__(self, main_window):
@@ -45,10 +46,6 @@ class Toolbar(QWidget):
         btn_load_exp.setFixedWidth(150)
         btn_load_exp.clicked.connect(self._load_exp)
 
-
-        btn_newtab = QPushButton("New Tab")
-        btn_newtab.setFixedWidth(150)
-        btn_newtab.clicked.connect(self._addTab)
         
         btn_meastxt = QPushButton("Generate meas.txt")
         btn_meastxt.setFixedWidth(150)
@@ -63,7 +60,6 @@ class Toolbar(QWidget):
         btn_layout.addWidget(btn_tfile_mng)
         btn_layout.addWidget(btn_save_exp)
         btn_layout.addWidget(btn_load_exp)
-        btn_layout.addWidget(btn_newtab)
         btn_layout.addWidget(btn_meastxt)
         btn_layout.addWidget(btn_reset)
         layout.addWidget(btn_row)
@@ -101,7 +97,7 @@ class Toolbar(QWidget):
         dialog.exec()
         
     def _save_exp(self):
-        filename, ok = QInputDialog.getText(self,"Save Experiment", "Enter file name:")
+        filename, ok = HistoryInputDialog.getText(self,"Save Experiment", "Enter file name:")
         if ok:
             save_exp(self.main.plot_area,filename)
         else:
@@ -114,9 +110,7 @@ class Toolbar(QWidget):
         filepath = dialog.path
         if filepath:
             load_exp(self.main.plot_area,self.main.plot_area_index, filepath)
-        
-    def _addTab(self):
-        self.main.plot_areas.add()    
+         
     
     def _reset(self):
         self.main.close()

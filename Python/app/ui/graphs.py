@@ -1,19 +1,29 @@
+import sys
 from sys import float_info
 import os
 import time
 
+def temp_msg(msg):
+    sys.stdout.write(f'\r\033[K{msg}')
+    sys.stdout.flush()
+    
+temp_msg("importing numpy")
 import numpy as np
 
+temp_msg("importing PySide6")
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QLabel, QFrame
 from PySide6 import QtGui
 
+temp_msg("importing matplotlib")
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
+temp_msg("importing map funcs")
 from Python.app.Plotting.map import MultiSlider, build_colormap_from_handles
+from Python.app.ui.tools import HistoryInputDialog
 
 plt.rcParams.update({
     "font.size": 16,
@@ -106,7 +116,7 @@ class BasePlot(QWidget):
         self.main_layout.addLayout(graph_layout, 1)
             
     def _get_info(self):
-        text, ok = QInputDialog.getText(self,"Info", "Enter attribute name")
+        text, ok = HistoryInputDialog.getText(self,"Info", "Enter attribute name")
         if not ok:
             return
         obj = self
@@ -116,7 +126,7 @@ class BasePlot(QWidget):
         
 
     def axhline(self):
-        text, ok = QInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
 
         if not ok:
             return
@@ -144,7 +154,7 @@ class BasePlot(QWidget):
         self._refresh()     
          
     def axvline(self):
-        text, ok = QInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
 
         if not ok:
             return
@@ -173,7 +183,7 @@ class BasePlot(QWidget):
 
     def _on_plot_double_click(self, event):
         if event.dblclick and event.inaxes == self.ax:
-            text, ok = QInputDialog.getText(self,"Add Text","Enter text:")
+            text, ok = HistoryInputDialog.getText(self,"Add Text","Enter text:")
 
             if not ok or not text:
                 return
@@ -323,7 +333,7 @@ class BaseMap(QWidget):
             self.gen_axis() 
             
     def _get_info(self):
-        text, ok = QInputDialog.getText(self,"Info", "Enter attribute name")
+        text, ok = HistoryInputDialog.getText(self,"Info", "Enter attribute name")
         if not ok:
             return
         obj = self
@@ -333,7 +343,7 @@ class BaseMap(QWidget):
         
 
     def axhline(self):
-        text, ok = QInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
 
         if not ok:
             return
@@ -361,7 +371,7 @@ class BaseMap(QWidget):
         self._refresh()     
          
     def axvline(self):
-        text, ok = QInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
 
         if not ok:
             return
@@ -390,7 +400,7 @@ class BaseMap(QWidget):
 
     def _on_plot_double_click(self, event):
         if event.dblclick and event.inaxes == self.ax:
-            text, ok = QInputDialog.getText(self,"Add Text","Enter text:")
+            text, ok = HistoryInputDialog.getText(self,"Add Text","Enter text:")
 
             if not ok or not text:
                 return

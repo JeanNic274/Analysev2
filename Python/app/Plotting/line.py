@@ -1,20 +1,32 @@
 # import numpy as np
+import sys
 from sys import float_info
+def temp_msg(msg):
+    sys.stdout.write(f'\r\033[K{msg}')
+    sys.stdout.flush()
 
+
+temp_msg('importing PySide6')
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QComboBox
 from PySide6.QtCore import QSize, QTimer
 
+temp_msg('importing matplotlib')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 from matplotlib import ticker
 
+temp_msg('importing Plotting.utils')
 from Python.app.Plotting.utils import *
-from Python.app.ui.tools import MyQComboBox
+temp_msg('importing ui.tools')
+from Python.app.ui.tools import MyQComboBox, HistoryInputDialog
+temp_msg('importing Processing')
 from Python.app.Processing.data_import import Data_Set_Import
 from Python.app.Processing.io import prevent_overwrite_file, save_figure_export, save_fit
+temp_msg('importing ui.DialogWindow')
 from Python.app.ui.DialogWindow import FitManager
+
 
 plt.rcParams.update({
     "font.size": 16,
@@ -32,7 +44,7 @@ class BasePlot(QWidget):
         self.lines = {}
         self.lines_fit = {}
         self.datasets = {}
-        self.original_d = {}
+        # self.original_d = {}
         self.fit_params = {}
         
         self.vlines = []
@@ -46,6 +58,7 @@ class BasePlot(QWidget):
         self.xlim = xlim
         self.ylim = None
 
+        self.annotation_artists = []
 
         sizePolicy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setSizePolicy(sizePolicy)
@@ -119,8 +132,13 @@ class BasePlot(QWidget):
             self.btn_xaxis_select.currentTextChanged.connect(self.xaxis_select)
             self.btn_xaxis_select.setFixedWidth(100)
             button_layout.addWidget(self.btn_xaxis_select)
-            
-            
+            btn_undo_text = QPushButton("Undo Text")
+            btn_undo_text.clicked.connect(self.undo_annotation)
+            button_layout.addWidget(btn_undo_text)
+            btn_clear_annotations = QPushButton("Clear Text")
+            btn_clear_annotations.clicked.connect(self.clear_annotations)
+            button_layout.addWidget(btn_clear_annotations)
+
         if 'set y_offset' in self.buttons:
             btn_y_offset = QPushButton("Set y offset")
             btn_y_offset.clicked.connect(self.set_y_offset)
@@ -141,16 +159,16 @@ class BasePlot(QWidget):
         # -----------------
         graph_layout = QVBoxLayout()
 
-        self.figure = Figure()
-        self.canvas = FigureCanvas(self.figure)
+        self.fig = Figure()
+        self.canvas = FigureCanvas(self.fig)
         self.canvas.mpl_connect("button_press_event",self._on_plot_double_click)
         self.toolbar = NavigationToolbar(self.canvas, self)
-        self.ax = self.figure.add_subplot(111)
+        self.ax = self.fig.add_subplot(111)
         self.ax.margins(0,0.01)
     
         self.gen_axis() 
         
-        self.figure.set_layout_engine('tight')
+        self.fig.set_layout_engine('tight')
         
         #--------------------------------------------------------#
         
@@ -161,7 +179,7 @@ class BasePlot(QWidget):
         main_layout.addLayout(graph_layout, 1)
             
     def _get_info(self):
-        text, ok = QInputDialog.getText(self,"Info", "Enter attribute name")
+        text, ok = HistoryInputDialog.getText(self,"Info", "Enter attribute name")
         if not ok:
             return
         obj = self
@@ -187,7 +205,7 @@ class BasePlot(QWidget):
         
 
     def axhline(self):
-        text, ok = QInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
 
         if not ok:
             return
@@ -215,7 +233,7 @@ class BasePlot(QWidget):
         self._refresh()     
          
     def axvline(self):
-        text, ok = QInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
 
         if not ok:
             return
@@ -244,32 +262,34 @@ class BasePlot(QWidget):
 
     def normalize(self):
         self.toggles['normalize']=(self.toggles['normalize']+1)%2
-        normalize_lines(self.lines,self.lines_fit,self.original_d,xlim=self.xlim,xaxis=self.xaxis,yaxis=self.yaxis,toggle=self.toggles['normalize'])
+        normalize_lines(self.lines,self.lines_fit,self.datasets,xlim=self.xlim,xaxis=self.xaxis,yaxis=self.yaxis,toggle=self.toggles['normalize'])
         self._refresh()
         
     def set_title(self):
-        title, ok = QInputDialog.getText(self, 'Title', 'Enter title, if multiple attributes, separate with a comma.')
+        title, ok = HistoryInputDialog.getText(self, 'Title', 'Enter title, if multiple attributes, separate with a comma.')
         if title and ok:
             self.title = title
-            set_fig_title(self.figure,self.title,[*self.datasets.values()][0])
-            self._refresh()
+            set_fig_title(self.fig,self.title,[*self.datasets.values()][0])
+        else:
+            self.fig.suptitle(None)
+        self._refresh()
                
     def set_xlim(self):
-        self.xlim, ok = QInputDialog.getText(self, 'Set x axis limits', 'Enter x axis limits, seperated by comma. \nLeave a side empty for no change.')
+        self.xlim, ok = HistoryInputDialog.getText(self, 'Set x axis limits', 'Enter x axis limits, seperated by comma. \nLeave a side empty for no change.')
         if self.xlim and ok:
             set_ax_lim(self.ax,self.xlim,x=True)
         self._refresh()         
         self.xlim=self.ax.get_xlim()   
          
     def set_ylim(self):
-        self.ylim, ok = QInputDialog.getText(self, 'Set y axis limits', 'Enter y axis limits, seperated by comma. \nLeave a side empty for no change.')
+        self.ylim, ok = HistoryInputDialog.getText(self, 'Set y axis limits', 'Enter y axis limits, seperated by comma. \nLeave a side empty for no change.')
         if self.ylim and ok:
             set_ax_lim(self.ax,self.ylim,y=True)
         self._refresh() 
         self.ylim=self.ax.get_ylim() 
         
     def set_y_offset(self):
-        yoffset, ok = QInputDialog.getText(self, 'Set y axis offset', 'Enter value.')
+        yoffset, ok = HistoryInputDialog.getText(self, 'Set y axis offset', 'Enter value.')
         if yoffset == "":
             yoffset = 0
         if ok:
@@ -303,7 +323,7 @@ class BasePlot(QWidget):
         dialog.show()
         
     def _save_fit(self):
-        filename, ok = QInputDialog.getText(self,"Save Fit Results","Enter file name:")
+        filename, ok = HistoryInputDialog.getText(self,"Save Fit Results","Enter file name:")
         if not ok:
             return
         save_fit(self,filename)
@@ -311,17 +331,41 @@ class BasePlot(QWidget):
 
     def _on_plot_double_click(self, event):
         if event.dblclick and event.inaxes == self.ax:
-            text, ok = QInputDialog.getText(self,"Add Text","Enter text:")
+            text, ok = HistoryInputDialog.getText(self,"Add Text","Enter text:")
 
             if not ok or not text:
                 return
-            self.toggles['annotations'].append([event.xdata,event.ydata,text])
-            self.ax.text(event.xdata,event.ydata,text)
+            
+            annotation = self.ax.text(event.xdata, event.ydata, text)
+            self.toggles['annotations'].append([event.xdata, event.ydata, text])
+            self.annotation_artists.append(annotation)
             self.canvas.draw_idle()
+            
+
+    def undo_annotation(self):
+        if not self.annotation_artists:
+            return
+
+        annotation = self.annotation_artists.pop()
+        annotation.remove()
+
+        if self.toggles['annotations']:
+            self.toggles['annotations'].pop()
+
+        self.canvas.draw_idle()
+            
+    def clear_annotations(self):
+        for annotation in self.annotation_artists:
+            annotation.remove()
+
+        self.annotation_artists.clear()
+        self.toggles['annotations'].clear()
+        self.canvas.draw_idle()
+            
             
     def save_graph(self,skip_name=False):
         if not skip_name:
-            filename, ok = QInputDialog.getText(self, 'Export graph', 'Enter file name.',text=self.save_params['save_name'])
+            filename, ok = HistoryInputDialog.getText(self, 'Export graph', 'Enter file name.',text=self.save_params['save_name'])
             if not ok:
                 return
             self.save_params['save_name'] = filename
@@ -329,7 +373,7 @@ class BasePlot(QWidget):
         save_path = self.main.save_folder+"\\"+self.save_params['save_name']+self.save_params['extension']
         prevent_overwrite_file(save_path)
         save_figure_export(
-            self.figure,
+            self.fig,
             save_path,
             self.save_params['transp'],
             **self.EXPORT_STYLE
@@ -385,7 +429,7 @@ class BasePlot(QWidget):
             line, = self.ax.plot(dataset.data[self.xaxis]+x_off, (dataset.data[self.yaxis]+self.toggles['yoffset'])/norm_factor, color=color, label=label)
         self.lines[filepath] = line
         # self.used_colors[filepath] = color
-        self.original_d[filepath] = dataset.data.copy()
+        # self.original_d[filepath] = dataset.data.copy()
         if plot_now:
             self.refresh_labels()
             self._refresh()
@@ -395,7 +439,7 @@ class BasePlot(QWidget):
             return
 
         self.lines[filepath].remove()
-
+        self.remove_fit(filepath)
         color = self.used_colors.pop(filepath,None)
         self.available_colors.insert(0, color)
 
@@ -423,8 +467,12 @@ class BasePlot(QWidget):
             return
         for line_fit in self.lines_fit[filepath]:
             line_fit.remove()
-        del self.lines_fit[filepath]
-    
+        try:
+            del self.lines_fit[filepath]
+            del self.fit_params['fit_results'][filepath]
+        except KeyError:
+            pass
+
     def _get_color(self, key):
         if key not in self.used_colors:
             self.used_colors[key] = self.available_colors.pop(0)
@@ -569,7 +617,7 @@ class SpectrumPlot(BasePlot):
             self.datasets[group_id] = Data_Set_Import(attrs=datasets[-1].attrs,dataset=merged,name=datasets[-1].name)
             # self.datasets[group_id].number = group_id
             self.main.plot_area.manager.add(self.datasets[group_id])
-            self.original_d[group_id] = self.datasets[group_id].data.copy()
+            # self.original_d[group_id] = self.datasets[group_id].data.copy()
             color=self._get_color(group_id)
 
             label = fetch_label(datasets[0],toggles=self.labels)

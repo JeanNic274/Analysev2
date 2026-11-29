@@ -27,11 +27,11 @@ from __future__ import print_function, division
 __all__ = ['PyScientificSpinBox']
 
 try:
-    from PyQt6 import QtGui, QtCore, QtWidgets
-    from PyQt6.QtWidgets import QDoubleSpinBox, QAbstractSpinBox, QMenu, QApplication, QMessageBox, \
+    from PySide6 import QtGui, QtCore, QtWidgets
+    from PySide6.QtWidgets import QDoubleSpinBox, QAbstractSpinBox, QMenu, QApplication, QMessageBox, \
                                 QStyleOptionSpinBox, QSpinBox, QWidgetAction, QCommonStyle
-    from PyQt6.QtGui import QValidator, QDoubleValidator, QKeySequence, QAction, QActionGroup
-    from PyQt6.QtCore import pyqtSlot, pyqtSignal, pyqtProperty, QTimer, QSize, QEvent, pyqtEnum
+    from PySide6.QtGui import QValidator, QDoubleValidator, QKeySequence, QAction, QActionGroup
+    from PySide6.QtCore import pyqtSlot, pyqtSignal, pyqtProperty, QTimer, QSize, QEvent, pyqtEnum
     from enum import Enum, Flag
     EnumBase = Enum
     FlagBase = Flag

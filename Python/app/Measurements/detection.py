@@ -1,8 +1,15 @@
 import time
-# from pathlib import Path
-# import pyvisa
+import sys
+
+def temp_msg(msg):
+    sys.stdout.write(f'\r\033[K{msg}')
+    sys.stdout.flush()
+    
+temp_msg('importing numpy')
 import numpy as np
 
+
+temp_msg('starting pyHegel')
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 # from pyHegel.pyHegel import instruments
 # from Python.app.Measurements.devices import *

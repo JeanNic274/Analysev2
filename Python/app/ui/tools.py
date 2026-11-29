@@ -1,8 +1,8 @@
 from PySide6.QtWidgets import (
-    QLineEdit, QWidget, QSpinBox, QVBoxLayout, QLabel, QComboBox, QHBoxLayout, QFrame, QApplication
+    QLineEdit, QWidget, QSpinBox, QVBoxLayout, QLabel, QComboBox, QHBoxLayout, QFrame, QApplication, QDialogButtonBox, QDialog
 )
 from PySide6.QtCore import Qt, QSettings, QMimeData
-from PySide6.QtGui import QDrag
+from PySide6.QtGui import QDrag, QKeyEvent
 
 def resize_table_to_contents(table):
     header_height = table.horizontalHeader().height()
@@ -191,3 +191,116 @@ class NoScrollSpinBox(QSpinBox):
 class MyQComboBox(QComboBox):
     def wheelEvent(self, event):
         event.ignore()
+
+
+
+class HistoryLineEdit(QLineEdit):
+    def __init__(self, history, initial_text="", parent=None):
+        super().__init__(initial_text, parent)
+        self.history = list(history)
+        self.history_index = len(self.history)
+        self.draft = ""
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Up:
+            if not self.history:
+                return
+
+            if self.history_index == len(self.history):
+                self.draft = self.text()
+
+            if self.history_index > 0:
+                self.history_index -= 1
+                self.setText(self.history[self.history_index])
+                self.setCursorPosition(len(self.text()))
+
+            return
+
+        if event.key() == Qt.Key_Down:
+            if not self.history:
+                return
+
+            if self.history_index < len(self.history) - 1:
+                self.history_index += 1
+                self.setText(self.history[self.history_index])
+                self.setCursorPosition(len(self.text()))
+            elif self.history_index < len(self.history):
+                self.history_index = len(self.history)
+                self.setText(self.draft)
+
+            return
+
+        super().keyPressEvent(event)
+
+
+class HistoryInputDialog(QDialog):
+    histories = {}
+    maximum_history = 50
+
+    def __init__(
+        self,
+        title,
+        label,
+        text="",
+        history=None,
+        parent=None,
+    ):
+        super().__init__(parent)
+
+        self.setWindowTitle(title)
+        layout = QVBoxLayout(self)
+
+        layout.addWidget(QLabel(label))
+
+        self.input = HistoryLineEdit(history or [], text, self)
+        self.input.selectAll()
+        layout.addWidget(self.input)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self.input.setFocus()
+
+    @staticmethod
+    def getText(
+        parent,
+        title,
+        label,
+        text="",
+        mode=None,
+        flags=None,
+    ):
+        history_key = (title, label)
+
+        history = HistoryInputDialog.histories.setdefault(
+            history_key,
+            [],
+        )
+
+        dialog = HistoryInputDialog(
+            title,
+            label,
+            text,
+            history,
+            parent,
+        )
+
+        if dialog.exec() != QDialog.Accepted:
+            return "", False
+
+        value = dialog.input.text()
+
+        if value:
+            if value in history:
+                history.remove(value)
+
+            history.append(value)
+            history[:] = history[
+                -HistoryInputDialog.maximum_history:
+            ]
+
+        return value, True

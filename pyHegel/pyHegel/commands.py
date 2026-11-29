@@ -41,7 +41,7 @@ import warnings
 from gc import collect as collect_garbage
 from contextlib import contextmanager
 
-from . import traces
+# from . import traces
 from . import instruments_registry
 from . import instruments
 instruments._populate_instruments()

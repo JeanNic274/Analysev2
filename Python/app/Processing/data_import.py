@@ -64,6 +64,7 @@ class Data_Set_Import:
         if self.file_type=='Unknown':
                 print("Unknown Data File Type for "+self.name)
         self.init_data()
+        self.data_transform = {'normalization_factor':1,'x_shift':0,'y_shift':0}
         
     def import_data(self,file_path):
     

@@ -22,6 +22,13 @@ sys.stdout.write('\r\033[K\033[F\033[K')
 print(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------')
 
 t=time.time()
+
+print(f'------------------ loading PlotArea:  ----------------------------',end = '\r')
+from Python.app.ui.plot_area import PlotAreas
+sys.stdout.write('\r\033[K\033[F\033[K')
+print(f'------------------ loaded PlotArea:  {time.time()-t:.8f} ------------------')
+t=time.time()
+
 print(f'------------------ loading sidebar:   ----------------------------')
 print('', end='')
 from Python.app.ui.sidebar import SidebarView, SidebarMeasure
@@ -34,10 +41,6 @@ from Python.app.ui.toolbar import Toolbar
 print(f'------------------ loaded toolbar:   {time.time()-t:.8f} ------------------')
 t=time.time()
 
-print(f'------------------ loading PlotArea:  ----------------------------',end = '\r')
-from Python.app.ui.plot_area import PlotAreas
-print(f'------------------ loaded PlotArea:  {time.time()-t:.8f} ------------------')
-t=time.time()
 
 
 from Python.app.Measurements.Fake_instruments import *
@@ -47,8 +50,8 @@ try: from amc_api_python import AMC
 except ImportError as e: print(e)
 
 
-try: from snAPI.Main import *
-except ImportError as e: print(e)
+# try: from snAPI.Main import *
+# except ImportError as e: print(e)
 
 from Python.app.ui.graphs import SpectrometerGraph
 
@@ -92,6 +95,12 @@ class MainWindow(QMainWindow):
         self.main_layout = QHBoxLayout(central)
         self.layout = QSplitter(Qt.Horizontal)
 
+        self.plot_areas = PlotAreas(self)  
+        self.toolbar = Toolbar(self)  
+
+        self.plot_area = self.plot_areas.currentWidget()
+        self.plot_area_index = str(self.plot_areas.currentIndex())
+        
         self.dock_sidebar = DockedSidebar(self)
         self.sidebar = QStackedWidget()
         
@@ -103,11 +112,6 @@ class MainWindow(QMainWindow):
         
         self.dock_sidebar.setWidget(self.sidebar)
         
-        self.plot_areas = PlotAreas(self)  
-        self.toolbar = Toolbar(self)  
-
-        self.plot_area = self.plot_areas.currentWidget()
-        self.plot_area_index = str(self.plot_areas.currentIndex())
 
         self.addDockWidget(Qt.LeftDockWidgetArea,self.dock_sidebar)
         self.layout.addWidget(self.plot_areas)

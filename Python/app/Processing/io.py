@@ -52,7 +52,11 @@ def load_exp(plot_area_widget,plot_area_index,filename = "test    2026-09-08 14-
         for filepath in experiment[lines]['filepaths']:
             path=Path(filepath)
             if path.is_file():
-                dataset = Data_Set_Import(path)
+                try:
+                    dataset = Data_Set_Import(path)
+                except Exception as e:
+                    print(f"Error importing {filepath}: {e}")
+                    continue
                 plot_area_widget.main.selected_files[plot_area_index].append(filepath)
                 plot_area_widget.main.datasets[filepath] = dataset
                 plot_area_widget.manager.add(dataset)
@@ -60,14 +64,20 @@ def load_exp(plot_area_widget,plot_area_index,filename = "test    2026-09-08 14-
             else:
                 for group_path in experiment[lines]['attributes']['groups'][filepath]:
                     path = Path(group_path)
+                    try:
+                        dataset = Data_Set_Import(path)
+                    except Exception as e:
+                        print(f"Error importing {filepath}: {e}")
+                        continue
                     dataset = Data_Set_Import(path)
                     plot_area_widget.main.selected_files[plot_area_index].append(group_path)
                     plot_area_widget.main.datasets[group_path] = dataset
                     plot_area_widget.manager.add(dataset)
                     plot_area_widget.add(group_path,dataset,plot_now=False)
-        # getattr(plot_area_widget,lines)._refresh_full()
         if lines =='spectrum':
             plot_area_widget.spectrum.update_groups()
+        elif lines == 'maps':
+            plot_area_widget.maps._refresh_full()
         else:
             getattr(plot_area_widget,lines)._refresh()
             
@@ -178,7 +188,7 @@ def save_figure_export(
         
 def save_fit(graph,filename=""): 
 
-    save_path = Path(graph.main.settings.value("Filepaths/save_folder_fit",r"data\fit results"))
+    save_path = Path(graph.main.settings.value("Filepaths/save_folder_fit",r"data/fit results"))
     save_path.mkdir(parents=True, exist_ok=True)
     
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")

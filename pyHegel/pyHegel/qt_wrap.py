@@ -176,11 +176,11 @@ def load_Qt4():
 
 
 def load_Qt5():
-    from PyQt5 import QtGui, QtCore, QtWidgets
+    from PySide6 import QtGui, QtCore, QtWidgets
 
     # Alias PyQt-specific functions for PySide compatibility.
-    QtCore.Signal = QtCore.pyqtSignal
-    QtCore.Slot = QtCore.pyqtSlot
+    # QtCore.Signal = QtCore.pyqtSignal
+    # QtCore.Slot = QtCore.pyqtSlot
 
     # Join QtGui and QtWidgets for Qt4 compatibility.
     QtGuiCompat = types.ModuleType('QtGuiCompat')
@@ -190,11 +190,11 @@ def load_Qt5():
     return QtCore, QtGuiCompat, 'pyqt5'
 
 def load_Qt6():
-    from PyQt6 import QtGui, QtCore, QtWidgets
+    from PySide6 import QtGui, QtCore, QtWidgets
 
     # Alias PyQt-specific functions for PySide compatibility.
-    QtCore.Signal = QtCore.pyqtSignal
-    QtCore.Slot = QtCore.pyqtSlot
+    # QtCore.Signal = QtCore.pyqtSignal
+    # QtCore.Slot = QtCore.pyqtSlot
 
     # Join QtGui and QtWidgets for Qt4 compatibility.
     QtGuiCompat = types.ModuleType('QtGuiCompat')

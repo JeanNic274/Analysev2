@@ -35,13 +35,12 @@
 - [x] fit linear background toggle (ish doesnt work for 2 fit param function, but whatever)
 - [ ] fit model for each curve
 - [x] fit allow none to not ocunt as parameter (different number of peak per curve)
-- [ ] bug fit keeping in memory removed dataset and saving it (cannot reproduce)
-- [ ] allow open file in browser (maybe right click)
-- [ ] wait until stable -> check all status
-- [ ] add static cmap
-- [ ] allow delete tab
-- [ ] check parent folder to keep file highlight when swapping folder
-- [ ] add error catch when loading graphs (file not found when wrong path bc of computer)
+- [x] bug fit keeping in memory removed dataset and saving it (cannot reproduce)
+- [x] allow open file in browser (maybe right click)
+- [x] add static cmap
+- [x] allow delete tab
+- [x] check parent folder to keep file highlight when swapping folder
+- [x] add error catch when loading graphs (file not found when wrong path bc of computer)
 
 
 - [ ] Add real device names (check w/ labview) to UI label
@@ -52,6 +51,7 @@
 - [ ] Add connection adress menu (gpib etc)
 - [ ] Add safety checks (eg laser on while no filter)
 - [ ] Connect apd counts to continuous worker during scan
+- [ ] wait until stable -> check all status
 
 - [ ] Add try/except when initializing devices
 
@@ -79,6 +79,7 @@ TODO at implementation
 Pyside -> Pyside6
 mpl backends -> qt5agg
 commented _sweep instruments and _Clock in commands.py
+commetned import traces in commands
 ================================
 
 ====== Installing pyHegel ======

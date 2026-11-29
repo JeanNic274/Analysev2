@@ -16,7 +16,7 @@ from PySide6.QtGui import QPainter, QPen, QBrush, QColor, QLinearGradient
 
 
 from Python.app.Plotting.utils import *
-from Python.app.ui.tools import MyQComboBox
+from Python.app.ui.tools import MyQComboBox, HistoryInputDialog
 from Python.app.Processing.data_import import Data_Set_Import
 from Python.app.Processing.io import prevent_overwrite_file, save_figure_export
 import Python.app.Plotting.cmaps
@@ -32,16 +32,18 @@ class BaseMap(QWidget):
 
         self.lines = {}
         self.datasets = {}
-        self.original_d = {}
+        # self.original_d = {}
 
         self.colorbar = None
-        self.maximum = None
-        self.minimum = None
+        self.maximum = -np.inf
+        self.minimum = np.inf
         
+        self._static_cmap = None
+        self._static_cmap_name = ""
         
         self.vlines = []
         self.hlines = []
-        self.annotations = []
+        self.annotation_artists = []
 
         self.xaxis = None
         self.yaxis = None
@@ -73,6 +75,9 @@ class BaseMap(QWidget):
             btn_get_info.setFixedWidth(100)
             btn_get_info.clicked.connect(self._get_info)
             button_layout.addWidget(btn_get_info)
+            btn_set_cmap = QPushButton("Set Cmap")
+            btn_set_cmap.clicked.connect(self.set_cmap)
+            button_layout.addWidget(btn_set_cmap)
         if 'normalize' in self.buttons:
             btn_normalize = QPushButton("Normalize")
             btn_normalize.setFixedWidth(100)
@@ -105,6 +110,12 @@ class BaseMap(QWidget):
             self.btn_yaxis_select.currentTextChanged.connect(self.axis_select)
             self.btn_yaxis_select.setFixedWidth(100)
             button_layout.addWidget(self.btn_yaxis_select)
+            btn_undo_text = QPushButton("Undo Text")
+            btn_undo_text.clicked.connect(self.undo_annotation)
+            button_layout.addWidget(btn_undo_text)
+            btn_clear_annotations = QPushButton("Clear Text")
+            btn_clear_annotations.clicked.connect(self.clear_annotations)
+            button_layout.addWidget(btn_clear_annotations)
         # if 'cmap' in self.buttons:
         #     btn_cmap = QPushButton("cmap")
         #     btn_cmap.clicked.connect(self.cmap_change)
@@ -159,7 +170,7 @@ class BaseMap(QWidget):
             self.setFixedHeight(h)
 
     def _get_info(self):
-        text, ok = QInputDialog.getText(self,"Info", "Enter attribute name")
+        text, ok = HistoryInputDialog.getText(self,"Info", "Enter attribute name")
         if not ok:
             return
         obj = self
@@ -168,7 +179,7 @@ class BaseMap(QWidget):
         print(attr,obj)
 
     def axhline(self):
-        text, ok = QInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxHLine", "Enter y coordinates separated by commas:")
 
         if not ok:
             return
@@ -196,7 +207,7 @@ class BaseMap(QWidget):
         self._refresh()     
          
     def axvline(self):
-        text, ok = QInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
+        text, ok = HistoryInputDialog.getText(self,"AxVLine", "Enter x coordinates separated by commas:")
 
         if not ok:
             return
@@ -229,20 +240,22 @@ class BaseMap(QWidget):
         self._refresh()
         
     def set_title(self):
-        title, ok = QInputDialog.getText(self, 'Title', 'Enter title, if multiple attributes, separate with a comma.')
+        title, ok = HistoryInputDialog.getText(self, 'Title', 'Enter title, if multiple attributes, separate with a comma.')
         if title and ok:
             set_fig_title(self.fig,title,[*self.datasets.values()][0])
-            self._refresh()
+        else:
+            self.fig.suptitle(None)
+        self._refresh()
                
     def set_xlim(self):
-        self.xlim, ok = QInputDialog.getText(self, 'Set x axis limits', 'Enter x axis limits, seperated by comma. \nLeave a side empty for no change.')
+        self.xlim, ok = HistoryInputDialog.getText(self, 'Set x axis limits', 'Enter x axis limits, seperated by comma. \nLeave a side empty for no change.')
         if self.xlim and ok:
             set_ax_lim(self.ax,self.xlim,x=True)
         self._refresh()         
         self.xlim=self.ax.get_xlim()   
          
     def set_ylim(self):
-        self.ylim, ok = QInputDialog.getText(self, 'Set y axis limits', 'Enter y axis limits, seperated by comma. \nLeave a side empty for no change.')
+        self.ylim, ok = HistoryInputDialog.getText(self, 'Set y axis limits', 'Enter y axis limits, seperated by comma. \nLeave a side empty for no change.')
         if self.ylim and ok:
             set_ax_lim(self.ax,self.ylim,y=True)
         self._refresh() 
@@ -263,7 +276,7 @@ class BaseMap(QWidget):
     
     def save_graph(self,skip_name=False):
         if not skip_name:
-            filename, ok = QInputDialog.getText(self, 'Export graph', 'Enter file name.',text=self.save_params['save_name'])
+            filename, ok = HistoryInputDialog.getText(self, 'Export graph', 'Enter file name.',text=self.save_params['save_name'])
             if not ok:
                 return
             self.save_params['save_name'] = filename
@@ -278,17 +291,38 @@ class BaseMap(QWidget):
         )
 
 
-
     def _on_plot_double_click(self, event):
         if event.dblclick and event.inaxes == self.ax:
-            text, ok = QInputDialog.getText(self,"Add Text","Enter text:")
+            text, ok = HistoryInputDialog.getText(self,"Add Text","Enter text:")
 
             if not ok or not text:
                 return
-            self.toggles['annotations'].append([event.xdata,event.ydata,text])
-            self.ax.text(event.xdata,event.ydata,text)
+            
+            annotation = self.ax.text(event.xdata, event.ydata, text)
+            self.toggles['annotations'].append([event.xdata, event.ydata, text])
+            self.annotation_artists.append(annotation)
             self.canvas.draw_idle()
+            
 
+    def undo_annotation(self):
+        if not self.annotation_artists:
+            return
+
+        annotation = self.annotation_artists.pop()
+        annotation.remove()
+
+        if self.toggles['annotations']:
+            self.toggles['annotations'].pop()
+
+        self.canvas.draw_idle()
+            
+    def clear_annotations(self):
+        for annotation in self.annotation_artists:
+            annotation.remove()
+
+        self.annotation_artists.clear()
+        self.toggles['annotations'].clear()
+        self.canvas.draw_idle()
 
     def _refresh(self):
         self.slider.setRange(self.minimum, self.maximum)
@@ -310,6 +344,45 @@ class BaseMap(QWidget):
         self.canvas.draw()
         self.canvas.flush_events()
         
+        
+    def set_cmap(self):
+        name, ok = HistoryInputDialog.getText(
+            self,
+            "Set colormap",
+            "Enter a Matplotlib colormap name:",
+            text=getattr(self, "_static_cmap_name", "")
+        )
+
+        if not ok:
+            return
+
+        name = name.strip()
+        if not name:        
+            self._static_cmap = None
+            self._static_cmap_name = ""
+            self._refresh_cmap()
+            return
+
+        try:
+            cmap = matplotlib.colormaps[name]
+        except KeyError:
+            print(f"Unknown colormap: {name}")
+            print("Available colormaps:", ", ".join(sorted(matplotlib.colormaps)))
+            return
+
+        self._static_cmap = cmap
+        self._static_cmap_name = name
+
+        for mesh in self.lines.values():
+            mesh.set_cmap(cmap)
+
+        if self.colorbar is not None and self.lines:
+            self.colorbar.update_normal(next(iter(self.lines.values())))
+
+        self.canvas.draw_idle()
+        
+        
+        
     def _refresh_cmap(self):
         self.maximum = -np.inf
         self.minimum = np.inf
@@ -323,6 +396,8 @@ class BaseMap(QWidget):
     def add(self, filepath, dataset, plot_now = True):
         self.datasets[filepath]=dataset
         
+        self._update_global_range(dataset)
+        
         if self.btn_yaxis_select.currentIndex() ==-1:
             self.btn_yaxis_select.blockSignals(True)
             self.btn_yaxis_select.addItems(dataset.data.dtype.names)
@@ -330,7 +405,7 @@ class BaseMap(QWidget):
             self.btn_yaxis_select.blockSignals(False)
         
         if plot_now:
-            self.original_d[filepath] = dataset.data.copy()
+            # self.original_d[filepath] = dataset.data.copy()
             xu = np.unique(dataset.data[self.xaxis])
             yu = np.unique(dataset.data[self.yaxis])
 
@@ -348,7 +423,6 @@ class BaseMap(QWidget):
             self.lines[filepath] = pcolormesh
 
             
-            self._update_global_range(dataset)
             
             if self.colorbar is None:
                 divider = make_axes_locatable(self.ax)
@@ -377,8 +451,8 @@ class BaseMap(QWidget):
         data_min = dataset.data[self.zaxis].min()
         data_max = dataset.data[self.zaxis].max()
 
-        self.minimum = data_min if self.minimum is None else min(self.minimum, data_min)
-        self.maximum = data_max if self.maximum is None else max(self.maximum, data_max)
+        self.minimum = min(self.minimum, data_min)
+        self.maximum = max(self.maximum, data_max)
 
     def _apply_shared_clim(self):
         for mesh in self.lines.values():
@@ -401,10 +475,11 @@ class BaseMap(QWidget):
                 self._apply_shared_clim()
                 self._refresh()
             
-    def remove_all(self,all_lines=False):
+    def remove_all(self,all_lines=False,refresh=True):
         for filepath in self.lines.copy():
             self.main.plot_area.remove(filepath,self.datasets[filepath],refresh=False)
-        self._refresh()
+        if refresh:
+            self._refresh()
         
         
     def refresh_curves(self):
@@ -423,6 +498,8 @@ class BaseMap(QWidget):
         self._refresh()
         
     def slider_changed(self,values_dict):
+        if self._static_cmap is not None:
+            return
         if len(values_dict) < 2:
             return  # need at least 2 stops for a valid gradient
 

@@ -365,7 +365,8 @@ def _old_load_visa(path=None):
         try:
             vpp43.visa_library.load_library(agilent_path)
         except WindowsError: 
-            print('Unable to load Agilent visa library. Will try the default one (National Instruments?).')
+            pass
+            # print('Unable to load Agilent visa library. Will try the default one (National Instruments?).')
         else:
             loaded = True
     if not loaded:
@@ -1114,7 +1115,7 @@ def get_resource_manager(path=None):
                 return new_WrapResourceManager(pyvisaRM(agilent_path))
             except (pyvisa.errors.LibraryError, UnicodeDecodeError):
                 # for UnicodeDecodeError see: https://github.com/hgrecco/pyvisa/issues/136
-                print('Unable to load Agilent visa library. Will try the default one (National Instruments?).')
+                # print('Unable to load Agilent visa library. Will try the default one (National Instruments?).')
                 _clean_up_registry(agilent_path)
             except ValueError:
                 # If we get here we are in pyVisa 1.9.1 at least and no standard visa dll is found
