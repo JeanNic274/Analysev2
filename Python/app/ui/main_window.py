@@ -76,7 +76,7 @@ t=time.time()
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.meas_mode = 'fake'
+        self.meas_mode = 'exp'
         self.setWindowTitle("PL ViewerV2")
         
         self.settings = QSettings(str(Path('data','settings','AppConfig.ini')),QSettings.IniFormat)
@@ -199,30 +199,40 @@ class MainWindow(QMainWindow):
             if self.meas_mode =='fake':
                 self.device_MH150 = Handler_MH150(Fake_MH150())
             elif self.meas_mode == 'exp':
-                sn=snAPI()
-                sn.getDevice()
-                # sn.closeDevice()
-                # time.sleep(0.5)
-                # sn.getDevice()
-                sn.initDevice(MeasMode.T2)
-                sn.loadIniConfig(r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini")
-                self.device_MH150 = sn.device
+                try:
+                    sn=snAPI()
+                    sn.getDevice()
+                    # sn.closeDevice()
+                    # time.sleep(0.5)
+                    # sn.getDevice()
+                    sn.initDevice(MeasMode.T2)
+                    sn.loadIniConfig(r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini")
+                    self.device_MH150 = sn.device
+                except Exception as e:
+                    print(e)
+                    
                     
         # ----- Laser
         if self.device_laser == None:
             if self.meas_mode =='fake':
                 self.device_laser = Fake_laser()
             elif self.meas_mode == 'exp':
-                self.device_laser = instruments.picoQuant.PicoQuant_Taiko_PDL_M1()
+                try:
+                    self.device_laser = instruments.picoQuant.PicoQuant_Taiko_PDL_M1()
+                except Exception as e:
+                    print(e)
             
         # ----- Fake_NanoPositionner
         if self.device_nanopositionner == None:
             if self.meas_mode =='fake':
                 self.device_nanopositionner = Fake_NanoPositionner()
             elif self.meas_mode == 'exp':
-                amc_address = "amc100num-a01-0248.local"
-                self.device_nanopositionner = AMC.Device(amc_address)
-                self.device_nanopositionner.connect()
+                try:
+                    amc_address = "amc100num-a01-0248.local"
+                    self.device_nanopositionner = AMC.Device(amc_address)
+                    self.device_nanopositionner.connect()
+                except Exception as e:
+                    print(e)
             
         # ----- Fake_ESP300
         if self.device_ESP300 == None:
