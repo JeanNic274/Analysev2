@@ -76,7 +76,7 @@ t=time.time()
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.meas_mode = 'exp'
+        self.meas_mode = 'fake'  # 'fake' or 'exp'
         self.setWindowTitle("PL ViewerV2")
         
         self.settings = QSettings(str(Path('data','settings','AppConfig.ini')),QSettings.IniFormat)
@@ -231,8 +231,6 @@ class MainWindow(QMainWindow):
                     amc_address = "amc100num-a01-0248.local"
                     self.device_nanopositionner = AMC.Device(amc_address)
                     self.device_nanopositionner.connect()
-                    print(self.device_nanopositionner.status.getFullCombinedStatus(0))
-                    print(self.device_nanopositionner.about.getInstalledPackages())
                 except Exception as e:
                     print(e)
             

@@ -1444,15 +1444,31 @@ class UI_NanoPos(DraggableFrame):
         self._cont_worker[ax] = None
 
     def _read_axis_status(self):
-        device = self.main.device_nanopositionner
-        if device is None:
+        amc = self.main.device_nanopositionner
+        if amc is None:
             return None
-        flags = device.status.getStatusFlagsAllAxis()
-        axis_flags = {
-            0: flags[0:7],
-            2: flags[7:14],
-            1: flags[14:21],
-        }
+
+        # try:
+        #     flattened = amc.status.getStatusFlagsAllAxis()
+
+        #     axis_flags = {
+        #         0: flattened[0:7],
+        #         2: flattened[7:14],
+        #         1: flattened[14:21],
+        #     }
+        # except Exception as exc:
+        axis_flags = {}
+
+        for axis in (0, 1, 2):
+            axis_flags[axis] = [
+                bool(amc.status.getStatusConnected(axis)),
+                bool(amc.control.getControlOutput(axis)),
+                bool(amc.status.getStatusMoving(axis)),
+                bool(amc.status.getStatusTargetRange(axis)),
+                bool(amc.status.getStatusEotFwd(axis)),
+                bool(amc.status.getStatusEotBkwd(axis)),
+                False,
+            ]
 
         names = (
             "connected",
