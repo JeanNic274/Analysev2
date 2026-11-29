@@ -33,7 +33,7 @@ from Python.app.ui.graphs import SpectrometerGraph, RateGraph, ScanPlot1D, ScanP
 temp_msg('loading app processing funcs 5/8')
 from Python.app.ui.DialogWindow import MovePanel
 temp_msg('loading app processing funcs 6/8')
-from Python.app.Measurements.detection import Det_Andor, Det_MH150
+from Python.app.Measurements.detection import Det_Andor, Handler_MH150
 from Python.app.Measurements.devices import Scanner
 temp_msg('loading app processing funcs 7/8')
 from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, MoveWorker
@@ -432,10 +432,9 @@ class UI_MH150(DraggableFrame):
         if hasattr(self, '_cont_thread') and self._cont_thread is not None and self._cont_thread.isRunning():
             return
         
-        device_handler = Det_MH150(device)
 
         self._cont_thread = QThread()
-        self._cont_worker = ContinuousReadWorker(device_handler.countRates, interval_ms=500)
+        self._cont_worker = ContinuousReadWorker(device.countRates, interval_ms=500)
         self._cont_worker.moveToThread(self._cont_thread)
 
         self._cont_thread.started.connect(self._cont_worker.run)
@@ -937,8 +936,7 @@ class UI_Scan(DraggableFrame):
         self._on_scan_finished()
         self.eta.setText('ETA: Done')
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Scan complete.")
-        print()
-        print(f"Scan complete. {completed:.3f} s")
+        print(f"Scan complete. {completed:.3f} s, {1000*completed/self._scan_worker.data.size:.3f} ms/point (size: {self._scan_worker.data.size}).")
         
     def _on_scan_finished(self):
         self.btn_measure.blockSignals(True)

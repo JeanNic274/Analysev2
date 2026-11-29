@@ -44,8 +44,7 @@ class Fake_MH150():
         pass
     
     def getCountRates(self):
-        time.sleep(0.1)
-        return (0,1000*np.random.randint(1,100), 1000*np.random.randint(1,100),3,4)
+        return (0,1000*np.random.randint(1,100), 1000*np.random.randint(1,100),1000*np.random.randint(1,100),1000*np.random.randint(1,100))
     
     
     

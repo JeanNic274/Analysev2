@@ -4,7 +4,7 @@ def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
 import Python.app.Measurements.Fake_instruments as FAKE
-from Python.app.Measurements.detection import Det_Andor, Det_MH150
+from Python.app.Measurements.detection import Det_Andor, Handler_MH150
 # from Python.app.Measurements.detection import start_apds, start_apds_trpl, start_spectro
 from Python.app.Measurements.Fake_instruments import *
 temp_msg('starting pyHegel')
@@ -84,7 +84,6 @@ class Scanner():
         start = time.time()
         while True:
             if self.NanoPos.status.getStatusMoving(axis) == 0:
-                print(time.time() - start)
                 break
             if not self.NanoPos.control.setControlOutput(axis, True):
                 self.NanoPos.control.getControlOutput(axis)
@@ -93,17 +92,16 @@ class Scanner():
             if time.time() - start > timeout:
                 print(f"Timeout waiting for stage axis {axis}")
                 break
-            # time.sleep(0.01)
+            time.sleep(0.01)
     
     def meas_fns(self):
         if self.name_detection == 'MH150':
-            device_handler = Det_MH150(self.dev_detection)
-            return device_handler.countRates
+            return self.dev_detection.countRates
         elif self.name_detection == 'DAQ':
-            print('WIP')
+            print('DAQ WIP')
             raise NotImplementedError(f'Detection for {self.name_detection} is not implemented')
         elif self.name_detection == 'Spec':
-            device_handler = Det_Andor(self.dev_detection)
+            device_handler = self.dev_detection
             return device_handler.getSpectrum
         else:
             raise Exception(f'Could not find detection for {self.name_detection}')

@@ -259,10 +259,24 @@ class BasePlot(QWidget):
         for x in x_values:
             self.vlines.append(self.ax.axvline(x,color='k',alpha=0.7,zorder=-10))
         self._refresh()      
-
+        
     def normalize(self):
-        self.toggles['normalize']=(self.toggles['normalize']+1)%2
-        normalize_lines(self.lines,self.lines_fit,self.datasets,xlim=self.xlim,xaxis=self.xaxis,yaxis=self.yaxis,toggle=self.toggles['normalize'])
+        self.toggles['normalize'] = (self.toggles['normalize'] + 1) % 2
+        normalize_lines(
+            self.lines,
+            self.lines_fit,
+            self.datasets,
+            xlim=self.xlim,
+            xaxis=self.xaxis,
+            yaxis=self.yaxis,
+            toggle=self.toggles['normalize'],
+        )
+        offset_lines(
+            self,
+            yoffset=self.toggles['yoffset'],
+            xaxis=self.xaxis,
+            yaxis=self.yaxis,
+        )
         self._refresh()
         
     def set_title(self):
@@ -395,11 +409,11 @@ class BasePlot(QWidget):
         self.canvas.flush_events()
 
   
-    def add(self, filepath, dataset, plot_now = True):
+    def add(self, filepath, dataset, plot_now=True):
         if not self.available_colors:
-            # Reuse colors after cycle
             self.available_colors = list(self.colors)
-        if self.btn_yaxis_select.currentIndex() ==-1:
+
+        if self.btn_yaxis_select.currentIndex() == -1:
             self.btn_yaxis_select.blockSignals(True)
             self.btn_xaxis_select.blockSignals(True)
             self.btn_yaxis_select.addItems(dataset.data.dtype.names)
@@ -408,28 +422,70 @@ class BasePlot(QWidget):
             self.btn_xaxis_select.setCurrentText(self.xaxis)
             self.btn_yaxis_select.blockSignals(False)
             self.btn_xaxis_select.blockSignals(False)
-        
-        color=self._get_color(filepath)
-        # color = self.available_colors.pop(0)
-        self.datasets[filepath]=dataset
-        label = fetch_label(dataset,toggles=self.labels)
-        norm_factor=1
+
+        color = self._get_color(filepath)
+        self.datasets[filepath] = dataset
+        label = fetch_label(dataset, toggles=self.labels)
+
+        # Calculate and store normalization.
+        norm_factor = 1.0
+
         if self.toggles['normalize']:
             if self.xlim:
-                norm_factor =  dataset.data[self.yaxis][((dataset.data[self.xaxis] >= self.xlim[0]) &(dataset.data[self.xaxis] <= self.xlim[1]))].max()
+                y_cut = dataset.data[self.yaxis][
+                    (dataset.data[self.xaxis] >= self.xlim[0])
+                    & (dataset.data[self.xaxis] <= self.xlim[1])
+                ]
+                candidate = y_cut.max() if y_cut.size else 0
             else:
-                norm_factor = dataset.data[self.yaxis].max()
-        x_off = self.toggles['xoffsets'].get(filepath,0)
+                candidate = dataset.data[self.yaxis].max()
+
+            if candidate != 0:
+                norm_factor = float(candidate)
+
+        dataset.data_transform['normalization_factor'] = norm_factor
+        dataset.data_transform['normalization_enabled'] = (
+            bool(self.toggles['normalize']) and norm_factor != 1.0
+        )
+
+        x_off = np.float64(self.toggles['xoffsets'].get(filepath, 0))
+        y_off = (
+            (float(dataset.number) - 1)
+            * np.float64(self.toggles['yoffset'])
+        )
+
         if dataset.fitted:
-            lines_fit = self.ax.plot(dataset.data_fit['xfit']+x_off, (dataset.data_fit['yfit']+self.toggles['yoffset'])/norm_factor, color=color, label=label,zorder=10)
+            y_fit = dataset.data_fit['yfit']
+
+            if getattr(y_fit, 'ndim', 1) > 1:
+                fit_ydata = y_fit
+            else:
+                fit_ydata = y_fit
+
+            lines_fit = self.ax.plot(
+                dataset.data_fit['xfit'] + x_off,
+                fit_ydata / norm_factor + y_off,
+                color=color,
+                label=label,
+                zorder=10,
+            )
             self.lines_fit[filepath] = lines_fit
-            
-            line, = self.ax.plot(dataset.data[self.xaxis]+x_off, (dataset.data[self.yaxis]+self.toggles['yoffset'])/norm_factor, color='k')
+
+            line, = self.ax.plot(
+                dataset.data[self.xaxis] + x_off,
+                dataset.data[self.yaxis] / norm_factor + y_off,
+                color='k',
+            )
         else:
-            line, = self.ax.plot(dataset.data[self.xaxis]+x_off, (dataset.data[self.yaxis]+self.toggles['yoffset'])/norm_factor, color=color, label=label)
+            line, = self.ax.plot(
+                dataset.data[self.xaxis] + x_off,
+                dataset.data[self.yaxis] / norm_factor + y_off,
+                color=color,
+                label=label,
+            )
+
         self.lines[filepath] = line
-        # self.used_colors[filepath] = color
-        # self.original_d[filepath] = dataset.data.copy()
+
         if plot_now:
             self.refresh_labels()
             self._refresh()

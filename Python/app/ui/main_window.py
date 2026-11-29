@@ -13,6 +13,20 @@ import numpy
 temp_msg('importing matplotlib')
 import matplotlib
 
+# import builtins
+
+# _original_print = builtins.print
+
+
+# def traced_print(*args, **kwargs):
+#   # Get the frame of the caller (index 1 in the stack)
+#   caller_frame = inspect.stack()[1]
+#   location = f"[{caller_frame.filename}:{caller_frame.lineno}]"
+#   _original_print(location, *args, **kwargs)
+
+
+# builtins.print = traced_print
+
 
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget
@@ -32,6 +46,7 @@ t=time.time()
 print(f'------------------ loading sidebar:   ----------------------------')
 print('', end='')
 from Python.app.ui.sidebar import SidebarView, SidebarMeasure
+from Python.app.Measurements.detection import Handler_MH150
 sys.stdout.write('\r\033[K\033[F\033[K')
 print(f'------------------ loaded sidebar:   {time.time()-t:.8f} ------------------')
 
@@ -50,8 +65,8 @@ try: from amc_api_python import AMC
 except ImportError as e: print(e)
 
 
-# try: from snAPI.Main import *
-# except ImportError as e: print(e)
+try: from snAPI.Main import *
+except ImportError as e: print(e)
 
 from Python.app.ui.graphs import SpectrometerGraph
 
@@ -61,7 +76,7 @@ t=time.time()
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.meas_mode = 'exp'
+        self.meas_mode = 'fake'
         self.setWindowTitle("PL ViewerV2")
         
         self.settings = QSettings(str(Path('data','settings','AppConfig.ini')),QSettings.IniFormat)
@@ -182,13 +197,13 @@ class MainWindow(QMainWindow):
         # ----- MultiHarp
         if self.device_MH150 == None:
             if self.meas_mode =='fake':
-                self.device_MH150 = Fake_MH150()
+                self.device_MH150 = Handler_MH150(Fake_MH150())
             elif self.meas_mode == 'exp':
                 sn=snAPI()
                 sn.getDevice()
-                sn.closeDevice()
-                time.sleep(0.5)
-                sn.getDevice()
+                # sn.closeDevice()
+                # time.sleep(0.5)
+                # sn.getDevice()
                 sn.initDevice(MeasMode.T2)
                 sn.loadIniConfig(r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini")
                 self.device_MH150 = sn.device

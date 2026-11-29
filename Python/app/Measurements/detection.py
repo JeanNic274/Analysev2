@@ -1,6 +1,8 @@
 import time
 import sys
 
+from pyparsing import Forward
+
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
@@ -26,20 +28,37 @@ from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImpo
 
 # from Python.Python.app.Measurements.filters import filterwheel, filter_switch, detector_switch
 
-class Det_MH150():
-    def __init__(self,device):
+class Handler_MH150:
+    def __init__(self, device):
         self.device = device
-        self.channels = (3,4)
+        self.channels = (3, 4)
 
-        
-    
-    
+    def __getattr__(self, name):
+        #Forward unknown attributes directly to snAPI.
+        return getattr(self.device, name)
+
     def countRates(self):
         time.sleep(0.1)
         counts = self.device.getCountRates()
-        counts_reduced = [counts[i] for i in self.channels] 
-        return counts_reduced + [np.sum(counts_reduced)]
+        selected = [counts[i] for i in self.channels]
+        return selected + [sum(selected)]
 
+    def startHistogram(self):
+        if hasattr(self.device, "initDevice"):
+            return self.device.initDevice()
+        raise AttributeError("snAPI device has no initDevice method")
+
+    def close(self):
+        close = getattr(self.device, "closeDevice", None)
+        if close is not None:
+            close()
+                
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
 
 
 class Det_Andor():

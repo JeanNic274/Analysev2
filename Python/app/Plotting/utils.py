@@ -10,61 +10,132 @@ temp_msg('importing scipy')
 from scipy.interpolate import interp1d
 
 
-def normalize_lines(lines,lines_fit,datasets,xlim=None,xaxis='nm',yaxis='count',toggle=1):
+def normalize_lines(lines, lines_fit, datasets, xlim=None, xaxis='nm', yaxis='count', toggle=1):
+    
     if xlim is None:
         xlim = [-np.inf, np.inf]
+
     for filepath, line in lines.items():
-        lines_f = lines_fit.get(filepath)
         data = datasets[filepath].data
         y = data[yaxis]
-        mask = ((data[xaxis] >= xlim[0]) &(data[xaxis] <= xlim[1]))
+
+        mask = (data[xaxis] >= xlim[0]) & (data[xaxis] <= xlim[1])
         y_cut = y[mask]
-        if y_cut.size == 0:
-            continue
-        if y_cut.max() != 0 and toggle:
-            line.set_ydata(y / y_cut.max())
-            if lines_f:
-                for line_fit in lines_f:
-                    line_fit.set_ydata(line_fit.get_ydata() / y_cut.max())
-        else:
-            line.set_ydata(y)
-            if lines_f:
-                for line_fit in lines_f:
-                    line_fit.set_ydata(line_fit.get_ydata() * datasets[filepath].data_transform.get('normalization_factor', 1))
-        datasets[filepath].data_transform['normalization_factor'] = y_cut.max() if y_cut.max() != 0 else 1
+
+        factor = 1.0
+        enabled = bool(toggle)
+
+        if enabled and y_cut.size:
+            candidate = y_cut.max()
+            if candidate != 0:
+                factor = float(candidate)
+
+        transform = datasets[filepath].data_transform
+        transform['normalization_factor'] = factor
+        transform['normalization_enabled'] = enabled and factor != 1.0
+
+        line.set_ydata(y / factor)
+
+        fit_lines = lines_fit.get(filepath)
+        if fit_lines:
+            y_fit = datasets[filepath].data_fit.get('yfit')
+
+            for fit_index, fit_line in enumerate(fit_lines):
+                if y_fit is None:
+                    continue
+
+                if getattr(y_fit, 'ndim', 1) > 1:
+                    fit_ydata = y_fit[:, fit_index]
+                else:
+                    fit_ydata = y_fit
+
+                fit_line.set_ydata(fit_ydata / factor)
             
-def offset_lines(GraphClass,yoffset=0,xaxis='nm',yaxis='count',filepath=False):
+def offset_lines(GraphClass, yoffset=0, xaxis='nm',
+                 yaxis='count', filepath=False):
+    def apply_offsets(path, line):
+        data = GraphClass.datasets[path].data
+        y = data[yaxis]
+        x = data[xaxis]
+
+        transform = GraphClass.datasets[path].data_transform
+        factor = 1.0
+
+        if transform.get('normalization_enabled', False):
+            factor = transform.get('normalization_factor', 1.0)
+
+        offset = (
+            float(GraphClass.main.datasets[path].number) - 1
+        ) * np.float64(yoffset)
+
+        xoffset = GraphClass.toggles['xoffsets'].get(path, 0)
+
+        line.set_ydata(y / factor + offset)
+        line.set_xdata(x + np.float64(xoffset))
+
     if filepath:
-            xoffset = GraphClass.toggles['xoffsets'].get(filepath,0)
-            line = GraphClass.lines[filepath]
-            line_fit =  GraphClass.lines_fit.get(filepath)
-            data = GraphClass.datasets[filepath].data
-            y = data[yaxis]
-            x = data[xaxis]
-            line.set_ydata(y+(float(GraphClass.main.datasets[filepath].number)-1)*np.float64(yoffset))
-            line.set_xdata(x+np.float64(xoffset))
-            if line_fit:
-                y_fit = GraphClass.datasets[filepath].data_fit['yfit']
-                x_fit = GraphClass.datasets[filepath].data_fit['xfit']
-                line_fit.set_ydata(y_fit+(float(GraphClass.main.datasets[filepath].number)-1)*np.float64(yoffset))
-                line_fit.set_xdata(x_fit+np.float64(xoffset))
-    else:
-        for filepath, line in GraphClass.lines.items():
-            
-            xoffset = GraphClass.toggles['xoffsets'].get(filepath,0)
-            
-            lines_fit =  GraphClass.lines_fit.get(filepath)
-            data = GraphClass.datasets[filepath].data
-            y = data[yaxis]
-            x = data[xaxis]
-            line.set_ydata(y+(float(GraphClass.main.datasets[filepath].number)-1)*np.float64(yoffset))
-            line.set_xdata(x+np.float64(xoffset))
-            if lines_fit:
-                for id,line_fit in enumerate(lines_fit):
-                    y_fit = GraphClass.datasets[filepath].data_fit['yfit'][:,id]
-                    x_fit = GraphClass.datasets[filepath].data_fit['xfit']
-                    line_fit.set_ydata(y_fit+(float(GraphClass.main.datasets[filepath].number)-1)*np.float64(yoffset))
-                    line_fit.set_xdata(x_fit+np.float64(xoffset))
+        if filepath not in GraphClass.lines:
+            return
+
+        apply_offsets(filepath, GraphClass.lines[filepath])
+
+        fit_lines = GraphClass.lines_fit.get(filepath)
+        if not fit_lines:
+            return
+
+        transform = GraphClass.datasets[filepath].data_transform
+        factor = (
+            transform.get('normalization_factor', 1.0)
+            if transform.get('normalization_enabled', False)
+            else 1.0
+        )
+        offset = (
+            float(GraphClass.main.datasets[filepath].number) - 1
+        ) * np.float64(yoffset)
+
+        xoffset = GraphClass.toggles['xoffsets'].get(filepath, 0)
+        y_fit = GraphClass.datasets[filepath].data_fit['yfit']
+        x_fit = GraphClass.datasets[filepath].data_fit['xfit']
+
+        for fit_index, fit_line in enumerate(fit_lines):
+            if getattr(y_fit, 'ndim', 1) > 1:
+                fit_ydata = y_fit[:, fit_index]
+            else:
+                fit_ydata = y_fit
+
+            fit_line.set_ydata(fit_ydata / factor + offset)
+            fit_line.set_xdata(x_fit + np.float64(xoffset))
+        return
+
+    for path, line in GraphClass.lines.items():
+        apply_offsets(path, line)
+
+        fit_lines = GraphClass.lines_fit.get(path)
+        if not fit_lines:
+            continue
+
+        transform = GraphClass.datasets[path].data_transform
+        factor = (
+            transform.get('normalization_factor', 1.0)
+            if transform.get('normalization_enabled', False)
+            else 1.0
+        )
+        offset = (
+            float(GraphClass.main.datasets[path].number) - 1
+        ) * np.float64(yoffset)
+
+        xoffset = GraphClass.toggles['xoffsets'].get(path, 0)
+        y_fit = GraphClass.datasets[path].data_fit['yfit']
+        x_fit = GraphClass.datasets[path].data_fit['xfit']
+
+        for fit_index, fit_line in enumerate(fit_lines):
+            if getattr(y_fit, 'ndim', 1) > 1:
+                fit_ydata = y_fit[:, fit_index]
+            else:
+                fit_ydata = y_fit
+
+            fit_line.set_ydata(fit_ydata / factor + offset)
+            fit_line.set_xdata(x_fit + np.float64(xoffset))
             
 def evnm_swap(lines):
     for filepath, line in lines.items():
@@ -186,4 +257,3 @@ def merge_spectra(dfs,axis=('count', 'count_cor'),x_axis='nm',step=0.05):
 
 
 
-          
