@@ -15,7 +15,7 @@ import numpy as np
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QAbstractItemView,
-    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu
+    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout
 )
 from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint
 from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
@@ -1081,163 +1081,474 @@ class UI_Laser(DraggableFrame):
       
         
 class UI_NanoPos(DraggableFrame):
-    def __init__(self,main_window,key):
+    def __init__(self, main_window, key):
         super().__init__(key=key)
         self.main = main_window
-        
+
         self.setFrameShape(QFrame.StyledPanel)
-        
+
         self.toggles_btns = {}
         self.cont_labels = {}
+        self.enable_checks = {}
+        self.ctrl_loop_checks = {}
+        self.target_inputs = {}
+        self.ring_inputs = {}
+        self.moving_labels = {}
         self.val = 0
         self._cont_thread = {}
         self._cont_worker = {}
-        
+
+        self.status_flags = {}
+        self.status_labels = {}
+
         self._build()
-        
-    def _build(self):
+
+    def _build(self):    
         self.layout = QVBoxLayout(self)
-        self.layout.setSpacing(5)
-        self.layout.setContentsMargins(5, 1, 5, 1)
+        self.layout.setSpacing(6)
+        self.layout.setContentsMargins(5, 5, 5, 5)
         
-        layer0 = QHBoxLayout()
-        layer0.addWidget(QLabel('Position'))
+        self.target_range_labels = {}
         
-        btn_move_pan = QPushButton('MovePan')
+        header = QHBoxLayout()
+        header.addWidget(QLabel("Position"))
+        header.addStretch()
+
+        btn_move_pan = QPushButton("MovePan")
         btn_move_pan.clicked.connect(self._open_move_panel)
-        layer0.addStretch()
-        layer0.addWidget(btn_move_pan)
-        
-        self.layout.addLayout(layer0)
-        
-        axis = {'x':0,'y':2,'z':1}
-        
-        for k,ax in axis.items():
-        
-            layer = QHBoxLayout()
-            
-            # layer.addWidget(QLabel(v))
-            
-            btn_toggle = QPushButton(k)        
-            btn_toggle.setFixedWidth(25)       
-            btn_toggle.setCheckable(True)
-            btn_toggle.toggled.connect(self._set_pos) #TODO: toggle piezo
-            
-            
-            layer.addWidget(btn_toggle)
-            self.toggles_btns[ax] = btn_toggle
-            
-            
-            layer.addWidget(QLabel('goto: '))
-            goto = RevertableLineEdit()       
-            goto.editingFinished.connect(
-                lambda ax=ax,pos_btn=goto:
-                    self._set_pos(ax,pos_btn)
+        header.addWidget(btn_move_pan)
+        self.layout.addLayout(header)
+
+        axes = {
+            "X": 0,
+            "Y": 2,
+            "Z": 1,
+        }
+
+        for name, ax in axes.items():
+            axis_frame = QFrame()
+            axis_frame.setFrameShape(QFrame.StyledPanel)
+
+            grid = QGridLayout(axis_frame)
+            grid.setContentsMargins(8, 6, 8, 6)
+            grid.setHorizontalSpacing(6)
+            grid.setVerticalSpacing(4)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 1)
+            grid.setColumnStretch(2, 1)
+            grid.setColumnStretch(3, 1)
+            grid.setColumnStretch(4, 1)
+            grid.setColumnStretch(5, 1)
+
+            title = QLabel(f"{name} Axis")
+            title.setStyleSheet("font-size: 12pt; font-weight: bold")
+            grid.addWidget(title, 0, 0, 1, 2)
+
+            grid.addWidget(QLabel("Axis Model"), 0, 2)
+            model = QLineEdit("ECSx3030")
+            model.setReadOnly(True)
+            model.setFixedWidth(110)
+            grid.addWidget(model, 0, 3)
+
+            enable = QCheckBox("Enable")
+            enable.setChecked(True)
+            self.enable_checks[ax] = enable
+            grid.addWidget(enable, 0, 4)
+
+            ctrl_loop = QCheckBox("Ctrl loop")
+            self.ctrl_loop_checks[ax] = ctrl_loop
+            grid.addWidget(ctrl_loop, 0, 5)
+
+            moving = QLabel("● Moving")
+            moving.setStyleSheet("color: gray")
+            moving.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.moving_labels[ax] = moving
+            grid.addWidget(moving, 1, 4, 1, 2)
+
+            grid.addWidget(QLabel("Target(µm)"), 2, 0)
+            grid.addWidget(QLabel("Tgt. Rng.(nm)"), 2, 1)
+            grid.addWidget(QLabel("Ampl.(V)"), 2, 2)
+            grid.addWidget(QLabel("Freq.(Hz)"), 2, 3)
+
+            target = RevertableLineEdit()
+            target.setText("0")
+            target.setFixedWidth(80)
+            target.editingFinished.connect(
+                lambda checked=False, ax=ax, field=target:
+                    self._set_pos(ax, field)
             )
-            goto.validator()
-            goto.setFixedWidth(50)
-            layer.addWidget(goto)
-            layer.addStretch()
+            self.target_inputs[ax] = target
+            grid.addWidget(target, 3, 0)
+
+            ring = RevertableLineEdit()
+            ring.setText("100")
+            ring.setFixedWidth(80)
+            self.ring_inputs[ax] = ring
+            grid.addWidget(ring, 3, 1)
+
+            amplitude = RevertableLineEdit()
+            amplitude.setText("40")
+            amplitude.setFixedWidth(80)
+            grid.addWidget(amplitude, 3, 2)
+
+            frequency = RevertableLineEdit()
+            frequency.setText("1001.46")
+            frequency.setFixedWidth(80)
+            grid.addWidget(frequency, 3, 3)
+
+            fast_scan = QCheckBox("Fast\nScan")
+            grid.addWidget(fast_scan, 3, 5)
+
+            grid.addWidget(QLabel("Act. Pos(µm)"), 4, 0)
+            grid.addWidget(QLabel("Read Volt.(mV)"), 4, 1)
+            grid.addWidget(QLabel("Ref Pos(µm)"), 4, 2)
+            grid.addWidget(QLabel("Valid"), 4, 3)
+            grid.addWidget(QLabel("Upd. Ref."), 4, 4)
+
+            actual = QLabel("-")
+            actual.setFixedWidth(85)
+            actual.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            actual.setFrameShape(QFrame.StyledPanel)
+            self.cont_labels[ax] = actual
+            grid.addWidget(actual, 5, 0)
+
+            read = QPushButton("Read")
+            read.setCheckable(True)
+            read.setFixedWidth(55)
+            read.clicked.connect(
+                lambda checked=False, ax=ax:
+                    self.on_continuous_toggled(
+                        read.isChecked(),
+                        ax,
+                    )
+            )
+            self.toggles_btns[ax] = read
+            grid.addWidget(read, 5, 0)
+
+            grid.addWidget(
+                QLabel("Continuous"),
+                5,
+                1,
+                1,
+                1,
+            )
+
+            read_voltage = QLabel("-")
+            read_voltage.setFrameShape(QFrame.StyledPanel)
+            grid.addWidget(read_voltage, 5, 1)
+
+            reference = QLabel("-")
+            reference.setFrameShape(QFrame.StyledPanel)
+            grid.addWidget(reference, 5, 2)
+
+            valid = QCheckBox()
+            valid.setChecked(True)
+            valid.setEnabled(False)
+            grid.addWidget(valid, 5, 3)
+
+            update_reference = QCheckBox()
+            grid.addWidget(update_reference, 5, 4)
+
+            auto_reference = QCheckBox("Auto\nRef.")
+            grid.addWidget(auto_reference, 5, 5)
+
+            move = QPushButton("Move")
+            move.clicked.connect(
+                lambda checked=False, ax=ax:
+                    self._set_pos(ax, self.target_inputs[ax])
+            )
+            grid.addWidget(move, 6, 0)
+
+            reset = QPushButton("Reset")
+            reset.clicked.connect(
+                lambda checked=False, ax=ax:
+                    self._set_pos(
+                        ax,
+                        text="0",
+                        absolute=True,
+                        label_update=self.cont_labels[ax],
+                    )
+            )
+            grid.addWidget(reset, 6, 1)
+
+            in_range = QLabel("● In Range")
+            in_range.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            in_range.setStyleSheet("color: green")
+            grid.addWidget(in_range, 6, 3, 1, 3)
+
+            in_range = QLabel("● In Range")
+            in_range.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            in_range.setStyleSheet("color: green")
+            self.target_range_labels[ax] = in_range
+            grid.addWidget(in_range, 6, 3, 1, 3)
+
+            enable.toggled.connect(
+                lambda checked, axis=ax:
+                    self._set_axis_enabled(axis, checked)
+            )
+
+            ctrl_loop.toggled.connect(
+                lambda checked, axis=ax:
+                    self._set_control_loop(axis, checked)
+            )
+
+            self.layout.addWidget(axis_frame)
+        self.update_status()
             
-            btn_read_cont = QPushButton('Read')        
-            btn_read_cont.setCheckable(True)
-            btn_read_cont.setFixedWidth(40)
-            btn_read_cont.clicked.connect(lambda checked=btn_read_cont.isChecked(), ax=ax:self.on_continuous_toggled(checked,ax))
-                
-            layer.addWidget(btn_read_cont)
-            label_read_cont = QLabel("-")
-            label_read_cont.setFixedWidth(50)
-            layer.addWidget(label_read_cont)
-            self.cont_labels[ax] = label_read_cont
-            
-            self.layout.addLayout(layer)
-        
-    def _set_pos(self, axe, pos_btn = None, text = None, absolute = True, label_update = None):
+    def _set_pos(
+        self,
+        axe,
+        pos_btn=None,
+        text=None,
+        absolute=True,
+        label_update=None,
+    ):
         if pos_btn is not None:
             text = pos_btn.text()
+
         try:
             pos = int(float(text) * 1000)
-        except ValueError:
-            QMessageBox.warning(self, "Invalid input", f"'{text}' is not a valid number.")
+        except (TypeError, ValueError):
+            QMessageBox.warning(
+                self,
+                "Invalid input",
+                f"'{text}' is not a valid number.",
+            )
             return
-            
+
         self._thread = QThread()
-        self._worker = MoveWorker(device = self.main.device_nanopositionner, axe = axe, coords = pos, absolute = absolute)
+        self._worker = MoveWorker(
+            device=self.main.device_nanopositionner,
+            axe=axe,
+            coords=pos,
+            absolute=absolute,
+        )
         self._worker.moveToThread(self._thread)
 
         self._thread.started.connect(self._worker.run)
-        self._worker.error.connect(self._on_move_error)
-        self._worker.finished.connect(lambda finished, label_update = label_update: self._update_val(val = finished, label = label_update))
-
-        # cleanup when done
+        self._worker.error.connect(self._on_move_error)        
+        self._worker.finished.connect(
+            lambda finished, label=label_update:
+                (
+                    self._update_val(
+                        val=finished,
+                        label=label,
+                    ),
+                    self.update_status(),
+                )
+        )
         self._worker.finished.connect(self._thread.quit)
         self._worker.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._thread.deleteLater)
-
         self._thread.start()
-        
-    def _on_move_error(self, message='Unspecified Error'):
-        QMessageBox.critical(self, "Nano positionner error", message)
-        
-    def _update_val(self, val = 0, label = None):
+
+    def _on_move_error(self, message="Unspecified Error"):
+        QMessageBox.critical(
+            self,
+            "Nano positionner error",
+            message,
+        )
+
+    def _update_val(self, val=0, label=None):
         if label is not None:
-            label.setText(str(val/1000))
-        
-    def on_continuous_toggled(self, checked,axe):
+            label.setText(f"{val / 1000:.3f}")
+
+    def on_continuous_toggled(self, checked, axe):
         if checked:
             self._start_continuous_read(axe)
         else:
             self._stop_continuous_read(axe)
-            
+
     def _open_move_panel(self):
-        if self.main.move_panel_is_open == False:
+        if not self.main.move_panel_is_open:
             self.MovePan = MovePanel(self.main)
             self.MovePan.show()
             self.main.move_panel_is_open = True
         else:
             try:
                 self.MovePan.raise_()
-            except:
+            except RuntimeError:
                 pass
-            
-    def _start_continuous_read(self,ax):
+
+    def _start_continuous_read(self, ax):
         device = self.main.device_nanopositionner
-        
-        if ax in self._cont_thread and self._cont_thread[ax] is not None and self._cont_thread[ax].isRunning():
+
+        if (
+            ax in self._cont_thread
+            and self._cont_thread[ax] is not None
+            and self._cont_thread[ax].isRunning()
+        ):
             return
-        
-        def measure_fn(): 
-            return device.move.getPosition(ax)/1000
+
+        def measure_fn():
+            position = device.move.getPosition(ax) / 1000
+            status = self._read_axis_status()
+            return position, status
+
         self._cont_thread[ax] = QThread()
-        self._cont_worker[ax] = ContinuousReadWorker(measure_fn, interval_ms=500)
-        self._cont_worker[ax].moveToThread(self._cont_thread[ax])
+        self._cont_worker[ax] = ContinuousReadWorker(
+            measure_fn,
+            interval_ms=500,
+        )
+        self._cont_worker[ax].moveToThread(
+            self._cont_thread[ax]
+        )
 
-        self._cont_thread[ax].started.connect(self._cont_worker[ax].run)
-        self._cont_worker[ax].reading.connect(lambda value, ax=ax:self._on_continuous_reading(value,ax))
-        self._cont_worker[ax].error.connect(lambda message, ax=ax:self._on_continuous_error(message,ax))
+        self._cont_thread[ax].started.connect(
+            self._cont_worker[ax].run
+        )
+        self._cont_worker[ax].reading.connect(
+            lambda value, ax=ax:
+                self._on_continuous_reading(value, ax)
+        )
+        self._cont_worker[ax].error.connect(
+            lambda message, ax=ax:
+                self._on_continuous_error(message, ax)
+        )
 
-        self._cont_worker[ax].finished.connect(self._cont_thread[ax].quit)
-        self._cont_worker[ax].finished.connect(self._cont_worker[ax].deleteLater)
-        self._cont_thread[ax].finished.connect(self._cont_thread[ax].deleteLater)
-
-        self._cont_thread[ax].finished.connect(lambda ax=ax:self._clear_cont_refs(ax))
+        self._cont_worker[ax].finished.connect(
+            self._cont_thread[ax].quit
+        )
+        self._cont_worker[ax].finished.connect(
+            self._cont_worker[ax].deleteLater
+        )
+        self._cont_thread[ax].finished.connect(
+            self._cont_thread[ax].deleteLater
+        )
+        self._cont_thread[ax].finished.connect(
+            lambda ax=ax: self._clear_cont_refs(ax)
+        )
         self._cont_thread[ax].start()
 
-    def _stop_continuous_read(self,ax):
+    def _stop_continuous_read(self, ax):
         worker = self._cont_worker.get(ax)
         if worker is not None:
             worker.stop()
-        
-    def _on_continuous_reading(self, value,ax):
-        self.cont_labels[ax].setText(f"{value:.3f}")
 
-    def _on_continuous_error(self, message,ax):
-        QMessageBox.critical(self, "NanoPositionner measurement error", message)
-        self.toggles_btns[ax].setChecked(False)
-        
-    def _clear_cont_refs(self,ax):
+    def _on_continuous_reading(self, value, ax):
+        position, status = value
+        self.cont_labels[ax].setText(f"{position:.3f}")
+        self.update_status(status)
+
+    def _on_continuous_error(self, message, ax):
+        QMessageBox.critical(
+            self,
+            "NanoPositionner measurement error",
+            message,
+        )
+        if ax in self.toggles_btns:
+            self.toggles_btns[ax].setChecked(False)
+
+    def _clear_cont_refs(self, ax):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
+
+    def _read_axis_status(self):
+        device = self.main.device_nanopositionner
+        if device is None:
+            return None
+
+        flags = device.status.getStatusFlagsAllAxis()
+
+        axis_flags = {
+            0: flags[0:7],
+            2: flags[7:14],
+            1: flags[14:21],
+        }
+
+        names = (
+            "connected",
+            "enabled",
+            "moving",
+            "in_target_range",
+            "eot_forward",
+            "eot_backward",
+            "grounded",
+        )
+
+        return {
+            axis: dict(zip(names, values))
+            for axis, values in axis_flags.items()
+        }
+
+    def update_status(self, status=None):
+        if status is None:
+            try:
+                status = self._read_axis_status()
+            except Exception as exc:
+                print(f"Could not read NanoPositioner status: {exc}")
+                return
+
+        if status is None:
+            return
+
+        for axis, flags in status.items():
+            label = self.moving_labels.get(axis)
+            if label is None:
+                continue
+
+            if not flags["connected"]:
+                label.setText("● Disconnected")
+                label.setStyleSheet("color: red")
+            elif flags["moving"]:
+                label.setText("● Moving")
+                label.setStyleSheet("color: orange")
+            elif flags["in_target_range"]:
+                label.setText("● Con./In Range")
+                label.setStyleSheet("color: green")
+            else:
+                label.setText("● Connected")
+                label.setStyleSheet("color: green")
+
+            enable = self.enable_checks.get(axis)
+            if enable is not None:
+                enable.blockSignals(True)
+                enable.setChecked(bool(flags["enabled"]))
+                enable.blockSignals(False)
+
+            target_state = getattr(
+                self,
+                "target_range_labels",
+                {},
+            ).get(axis)
+
+            if target_state is not None:
+                if flags["in_target_range"]:
+                    target_state.setText("● In Range")
+                    target_state.setStyleSheet("color: green")
+                else:
+                    target_state.setText("○ Out of Range")
+                    target_state.setStyleSheet("color: orange")
+
+            if flags["eot_forward"]:
+                print(f"Axis {axis}: forward end of travel reached")
+
+            if flags["eot_backward"]:
+                print(f"Axis {axis}: backward end of travel reached")
+
+    def _set_axis_enabled(self, axis, enabled):
+        try:
+            device = self.main.device_nanopositionner
+            device.control.setControlOutput(axis, enabled)
+            self.update_status()
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "NanoPositioner control error",
+                str(exc),
+            )
+
+    def _set_control_loop(self, axis, enabled):
+        try:
+            device = self.main.device_nanopositionner
+            device.control.setControlMove(axis, enabled)
+            self.update_status()
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "NanoPositioner control error",
+                str(exc),
+            )
 
 
 class UI_FilterWheel(DraggableFrame):

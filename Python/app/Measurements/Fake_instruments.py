@@ -2,6 +2,7 @@
 import time
 import numpy as np
 import sys
+import threading
 
 class Fake_laser():
     def __init__(self):
@@ -54,48 +55,222 @@ class Fake_ESP300():
     
     
     
-    
-class Fake_NanoPositionner():
+class Fake_NanoPositionner:
     def __init__(self):
-        self.move = move_nano()    
-        self.status = status_nano()
+        self.move = move_nano()
+        self.control = control_nano()
+        self.status = status_nano(self.move, self.control)
 
+        # Keep references in status in sync with this device.
+        self.status.status_flags = {
+            0: {
+                "connected": True,
+                "enabled": True,
+                "moving": False,
+                "in_target_range": True,
+                "eot_forward": False,
+                "eot_backward": False,
+                "grounded": False,
+            },
+            2: {
+                "connected": True,
+                "enabled": True,
+                "moving": False,
+                "in_target_range": True,
+                "eot_forward": False,
+                "eot_backward": False,
+                "grounded": False,
+            },
+            1: {
+                "connected": True,
+                "enabled": True,
+                "moving": False,
+                "in_target_range": True,
+                "eot_forward": False,
+                "eot_backward": False,
+                "grounded": False,
+            },
+        }
 
-    def wait_until_stable(amc_dev, axis):
-        """Waits for the specified AMC axis to become stable."""
+    def wait_until_stable(self, axis):
         timeout = 10
         start = time.time()
+
         while True:
-            if amc_dev.status.getStatusMoving(axis) == 0 and \
-                amc_dev.status.getStatusTargetRange(axis):
-                break
-            amc_dev.control.setControlOutput(axis, True)
-            amc_dev.control.setControlMove(axis, True)
+            if (
+                self.status.getStatusMoving(axis) == 0
+                and self.status.getStatusTargetRange(axis)
+            ):
+                return True
+
+            self.control.setControlOutput(axis, True)
+            self.control.setControlMove(axis, True)
+
             if time.time() - start > timeout:
-                print(f"Timeout waiting for stage axis {axis}")
-                break
-            # time.sleep(0.01)
+                print(f"Timeout waiting for fake axis {axis}")
+                return False
 
-        
-class move_nano():
-    def __init__(self):
-        self.pos = [0,0,0]
-    
-    def setControlTargetPosition(self,axis,pos):
-        self.pos[axis] = int(pos)
-        # time.sleep(0.002)
-    
-    def getPosition(self,axis):
-        return self.pos[axis] + np.random.randint(-10,10)
-    
-class status_nano():
-    def __init__(self):
-        pass
-    def getStatusMoving(self,axis):
-        return 0
-    def getStatusTargetRange(self,axis):
-        return 1
+            time.sleep(0.01)
 
+
+class move_nano:
+    def __init__(self):
+        self.pos = [0, 0, 0]
+        self.target = [0, 0, 0]
+        self.lock = threading.Lock()
+
+    def setControlTargetPosition(self, axis, pos):
+        pos = int(pos)
+
+        with self.lock:
+            self.target[axis] = pos
+
+            # Simulate immediate movement.
+            # Increase this if movement should be visually animated.
+            self.pos[axis] = pos
+
+        return pos
+
+    def setTargetPosition(self, axis, pos):
+        return self.setControlTargetPosition(axis, pos)
+
+    def getPosition(self, axis):
+        with self.lock:
+            position = self.pos[axis]
+
+        # Add insignificant noise only if desired.
+        # return position + np.random.randint(-10, 10)
+        return position
+
+    def getTargetPosition(self, axis):
+        with self.lock:
+            return self.target[axis]
+
+
+class control_nano:
+    def __init__(self):
+        self.output = [True, True, True]
+        self.move = [False, False, False]
+        self.lock = threading.Lock()
+
+    def setControlOutput(self, axis, enabled):
+        with self.lock:
+            self.output[axis] = bool(enabled)
+        return True
+
+    def getControlOutput(self, axis):
+        with self.lock:
+            return bool(self.output[axis])
+
+    def setControlMove(self, axis, enabled):
+        with self.lock:
+            self.move[axis] = bool(enabled)
+        return True
+
+    def getControlMove(self, axis):
+        with self.lock:
+            return bool(self.move[axis])
+
+
+class status_nano:
+    def __init__(self, move, control):
+        self.move = move
+        self.control = control
+
+        self.status_flags = {
+            0: [True, True, False, True, False, False, False],
+            2: [True, True, False, True, False, False, False],
+            1: [True, True, False, True, False, False, False],
+        }
+
+    def _refresh_status(self, axis):
+        output = self.control.getControlOutput(axis)
+
+        with self.move.lock:
+            position = self.move.pos[axis]
+            target = self.move.target[axis]
+
+        moving = position != target
+        in_target_range = abs(position - target) <= 100
+
+        forward_limit = position >= 3000000
+        backward_limit = position <= -3000000
+
+        self.status_flags[axis] = [
+            True,
+            bool(output),
+            bool(moving),
+            bool(in_target_range),
+            bool(forward_limit),
+            bool(backward_limit),
+            False,
+        ]
+
+    def getStatusConnected(self, axis):
+        self._refresh_status(axis)
+        return self.status_flags[axis][0]
+
+    def getStatusReference(self, axis):
+        self._refresh_status(axis)
+        return True
+
+    def getStatusMoving(self, axis):
+        self._refresh_status(axis)
+        return int(self.status_flags[axis][2])
+
+    def getStatusEotFwd(self, axis):
+        self._refresh_status(axis)
+        return self.status_flags[axis][4]
+
+    def getStatusEotBkwd(self, axis):
+        self._refresh_status(axis)
+        return self.status_flags[axis][5]
+
+    def getStatusEot(self, axis):
+        self._refresh_status(axis)
+        return (
+            self.status_flags[axis][4]
+            or self.status_flags[axis][5]
+        )
+
+    def getStatusTargetRange(self, axis):
+        self._refresh_status(axis)
+        return int(self.status_flags[axis][3])
+
+    def getOlStatus(self, axis):
+        self._refresh_status(axis)
+        return False
+
+    def getFullCombinedStatus(self, axis):
+        self._refresh_status(axis)
+        return {
+            "connected": self.status_flags[axis][0],
+            "enabled": self.status_flags[axis][1],
+            "moving": self.status_flags[axis][2],
+            "target_range": self.status_flags[axis][3],
+            "eot_forward": self.status_flags[axis][4],
+            "eot_backward": self.status_flags[axis][5],
+            "grounded": self.status_flags[axis][6],
+        }
+
+    def getStatusFlagsAllAxis(self):
+        for axis in (0, 1, 2):
+            self._refresh_status(axis)
+
+        # Real AMC order expected by UI_NanoPos:
+        # X, Y, Z
+        return (
+            self.status_flags[0]
+            + self.status_flags[2]
+            + self.status_flags[1]
+        )
+
+    def getStatusFlagsAllAxesJson(self):
+        return {
+            "0": self.getFullCombinedStatus(0),
+            "1": self.getFullCombinedStatus(1),
+            "2": self.getFullCombinedStatus(2),
+        }
 
 class FakeParameter:
     def __init__(self, name, initial=None, validator=None):
