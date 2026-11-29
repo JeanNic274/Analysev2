@@ -231,6 +231,8 @@ class MainWindow(QMainWindow):
                     amc_address = "amc100num-a01-0248.local"
                     self.device_nanopositionner = AMC.Device(amc_address)
                     self.device_nanopositionner.connect()
+                    print(self.device_nanopositionner.status.getFullCombinedStatus(0))
+                    print(self.device_nanopositionner.about.getInstalledPackages())
                 except Exception as e:
                     print(e)
             

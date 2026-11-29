@@ -1447,9 +1447,7 @@ class UI_NanoPos(DraggableFrame):
         device = self.main.device_nanopositionner
         if device is None:
             return None
-
         flags = device.status.getStatusFlagsAllAxis()
-
         axis_flags = {
             0: flags[0:7],
             2: flags[7:14],
