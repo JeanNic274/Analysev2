@@ -290,8 +290,8 @@ class SidebarView(QWidget):
                 f"{len(names)} selected:\n" + "\n".join(names)
             )
             self.selected_label.setStyleSheet("font-size: 11px;")
-            
-            
+     
+     
             
 class SidebarMeasure(QScrollArea):
     def __init__(self, main_window):
@@ -361,9 +361,6 @@ class SidebarMeasure(QScrollArea):
         
     def add_device_ui(self,dev_ui):
         self.container.add_frame(dev_ui)
-        
-        
-        
 
 #************************ UI Widgets for instruments/commands ************************#
 
@@ -469,8 +466,9 @@ class UI_MH150(DraggableFrame):
         self._cont_thread = None
         self._cont_worker = None
 
-        
-class UI_AndorCamera(DraggableFrame):
+
+
+class UI_AndorCamera(DraggableFrame): 
     def __init__(self,main_window,key):
         super().__init__(key=key)
         self.main = main_window
@@ -619,8 +617,7 @@ class UI_AndorCamera(DraggableFrame):
     def _on_measure_error(self, message='Unspecified Error'):
         self._on_measure_finished()
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Measurement error: {message}")
-        QMessageBox.critical(self, "Measurement error", message)
-        
+        QMessageBox.critical(self, "Measurement error", message)      
 
 class UI_AndorSpectro(DraggableFrame):
     def __init__(self,main_window,key):
@@ -1102,6 +1099,8 @@ class UI_NanoPos(DraggableFrame):
         self.amplitude_inputs = {}
         self.frequency_inputs = {}
         
+        self._cont_thread = {}
+        self._cont_worker = {}
 
         self._build()
 
@@ -1149,10 +1148,10 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(title, 0, 0, 1, 2)
 
             grid.addWidget(QLabel("Axis Model"), 0, 2)
-            model = QLineEdit("ECSx3030")
-            model.setReadOnly(True)
-            model.setFixedWidth(110)
-            grid.addWidget(model, 0, 3)
+            # model = QLineEdit("ECSx3030")
+            # model.setReadOnly(True)
+            # model.setFixedWidth(110)
+            # grid.addWidget(model, 0, 3)
 
             enable = QCheckBox("Enable")
             enable.setChecked(True)
@@ -1224,7 +1223,7 @@ class UI_NanoPos(DraggableFrame):
             read.clicked.connect(
                 lambda checked=False, ax=ax:
                     self.on_continuous_toggled(
-                        read.isChecked(),
+                        checked,
                         ax,
                     )
             )
@@ -1397,11 +1396,8 @@ class UI_NanoPos(DraggableFrame):
     def _start_continuous_read(self, ax):
         device = self.main.device_nanopositionner
 
-        if (
-            ax in self._cont_thread
-            and self._cont_thread[ax] is not None
-            and self._cont_thread[ax].isRunning()
-        ):
+        thread = self._cont_thread.get(ax)
+        if thread is not None and thread.isRunning():
             return
 
         def measure_fn():
@@ -1410,41 +1406,24 @@ class UI_NanoPos(DraggableFrame):
             return position, status
 
         self._cont_thread[ax] = QThread()
-        self._cont_worker[ax] = ContinuousReadWorker(
-            measure_fn,
-            interval_ms=500,
-        )
-        self._cont_worker[ax].moveToThread(
-            self._cont_thread[ax]
-        )
+        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=500)
+        self._cont_worker[ax].moveToThread(self._cont_thread[ax])
 
-        self._cont_thread[ax].started.connect(
-            self._cont_worker[ax].run
-        )
-        self._cont_worker[ax].reading.connect(
-            lambda value, ax=ax:
-                self._on_continuous_reading(value, ax)
-        )
-        self._cont_worker[ax].error.connect(
-            lambda message, ax=ax:
-                self._on_continuous_error(message, ax)
-        )
+        self._cont_thread[ax].started.connect(self._cont_worker[ax].run)
+        self._cont_worker[ax].reading.connect(lambda value, ax=ax:self._on_continuous_reading(value, ax))
+        
+        self._cont_worker[ax].error.connect(lambda message, ax=ax:self._on_continuous_error(message, ax))
 
-        self._cont_worker[ax].finished.connect(
-            self._cont_thread[ax].quit
-        )
-        self._cont_worker[ax].finished.connect(
-            self._cont_worker[ax].deleteLater
-        )
-        self._cont_thread[ax].finished.connect(
-            self._cont_thread[ax].deleteLater
-        )
-        self._cont_thread[ax].finished.connect(
-            lambda ax=ax: self._clear_cont_refs(ax)
-        )
+        self._cont_worker[ax].finished.connect(self._cont_thread[ax].quit)
+        self._cont_worker[ax].finished.connect(self._cont_worker[ax].deleteLater)
+        self._cont_thread[ax].finished.connect(self._cont_thread[ax].deleteLater)
+        self._cont_thread[ax].finished.connect(lambda ax=ax: self._clear_cont_refs(ax))
+        
         self._cont_thread[ax].start()
 
     def _stop_continuous_read(self, ax):
+        if getattr(self, "_cont_worker", None) is None:
+            return
         worker = self._cont_worker.get(ax)
         if worker is not None:
             worker.stop()

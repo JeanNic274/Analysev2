@@ -136,10 +136,9 @@ class move_nano:
 
     def getPosition(self, axis):
         with self.lock:
-            position = self.pos[axis]
+            position = self.pos[axis]+np.random.randint(-10, 10)
 
-        # Add insignificant noise only if desired.
-        # return position + np.random.randint(-10, 10)
+        
         return position
 
     def getTargetPosition(self, axis):
