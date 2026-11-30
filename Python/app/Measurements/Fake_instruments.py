@@ -117,13 +117,8 @@ class move_nano:
     def __init__(self):
         self.pos = [0, 0, 0]
         self.target = [0, 0, 0]
-        self.reference = [0, 0, 0]
         self.lock = threading.Lock()
 
-        
-    def getReferencePosition(self, axis):
-        with self.lock:
-            return int(self.reference[axis] * 1000)
     def setControlTargetPosition(self, axis, pos):
         pos = int(pos)
 
@@ -146,7 +141,7 @@ class move_nano:
         
         return position
 
-    def getTargetPosition(self, axis):
+    def getControlTargetPosition(self, axis):
         with self.lock:
             return self.target[axis]
 
@@ -160,8 +155,14 @@ class control_nano:
         self.frequency = [900, 400, 700]
         self.target_range = [100.0, 100.0, 100.0]
         self.read_voltage = [10000.0, 20000.0, 15000.0]
+        self.reference = [0, 0, 0]
         self.lock = threading.Lock()
 
+        
+    def getReferencePosition(self, axis):
+        with self.lock:
+            return int(self.reference[axis] * 1000)
+        
     def setControlOutput(self, axis, enabled):
         with self.lock:
             self.output[axis] = bool(enabled)
@@ -184,7 +185,7 @@ class control_nano:
             self.amplitude[axis] = float(value)
         return self.amplitude[axis]
 
-    def getAmplitude(self, axis):
+    def getControlAmplitude(self, axis):
         with self.lock:
             return self.amplitude[axis]
 
@@ -193,7 +194,7 @@ class control_nano:
             self.frequency[axis] = float(value)
         return self.frequency[axis]
 
-    def getFrequency(self, axis):
+    def getControlFrequency(self, axis):
         with self.lock:
             return self.frequency[axis]
 
@@ -202,11 +203,11 @@ class control_nano:
             self.target_range[axis] = float(value)
         return self.target_range[axis]
 
-    def getTargetRange(self, axis):
+    def getControlTargetRange(self, axis):
         with self.lock:
             return self.target_range[axis]
 
-    def getReadVoltage(self, axis):
+    def getCurrentOutputVoltage(self, axis):
         with self.lock:
             return self.read_voltage[axis]
 
