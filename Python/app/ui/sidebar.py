@@ -1666,21 +1666,16 @@ class UI_NanoPos(DraggableFrame):
             ax,
         )
         reference = self._try_axis_methods(
-            ("move", "status"),
+            ("control"),
             (
                 "getReferencePosition",
-                "getRefPosition",
-                "getStatusReferencePosition",
             ),
             ax,
         )
         voltage = self._try_axis_methods(
-            ("control", "move", "status"),
+            ("control"),
             (
-                "getControlVoltage",
-                "getReadVoltage",
-                "getVoltage",
-                "getStatusVoltage",
+                "getCurrentOutputVoltage",
             ),
             ax,
         )
