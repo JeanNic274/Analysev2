@@ -156,6 +156,7 @@ class control_nano:
         self.target_range = [100.0, 100.0, 100.0]
         self.read_voltage = [10000.0, 20000.0, 15000.0]
         self.reference = [0, 0, 0]
+        self.reference_auto_update = [False, False, False]
         self.lock = threading.Lock()
 
         
@@ -210,6 +211,12 @@ class control_nano:
     def getCurrentOutputVoltage(self, axis):
         with self.lock:
             return self.read_voltage[axis]
+        
+    def setControlReferenceAutoUpdate(self, axis, enabled):
+        with self.lock:
+            self.reference_auto_update[axis] = bool(enabled)
+        return True
+        
 
 class status_nano:
     def __init__(self, move, control):
