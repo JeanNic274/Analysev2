@@ -1391,15 +1391,16 @@ class UI_NanoPos(DraggableFrame):
 
     def _start_continuous_read(self, ax):
         device = self.main.device_nanopositionner
-
+        if device is None:
+            return
         thread = self._cont_thread.get(ax)
         if thread is not None and thread.isRunning():
             return
 
         def measure_fn():
-            position = device.move.getPosition(ax) / 1000
+            snapshot = self._read_axis_snapshot(ax)
             status = self._read_axis_status([ax])
-            return position, status
+            return snapshot, status
 
         self._cont_thread[ax] = QThread()
         self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=500)
@@ -1425,8 +1426,76 @@ class UI_NanoPos(DraggableFrame):
             worker.stop()
 
     def _on_continuous_reading(self, value, ax):
-        position, status = value
-        self.cont_labels[ax].setText(f"{position:.3f}")
+        snapshot, status = value
+
+        position = snapshot["position"]
+        if position is not None:
+            self.cont_labels[ax].setText(
+                f"{float(position) / 1000:.3f}"
+            )
+
+        target = snapshot["target"]
+        if target is not None:
+            self.target_inputs[ax].blockSignals(True)
+            self.target_inputs[ax].setText(
+                f"{float(target) / 1000:.3f}"
+            )
+            self.target_inputs[ax].blockSignals(False)
+
+        target_range = snapshot["target_range"]
+        if target_range is not None:
+            self.rng_inputs[ax].blockSignals(True)
+            self.rng_inputs[ax].setText(
+                f"{float(target_range):.3f}"
+            )
+            self.rng_inputs[ax].blockSignals(False)
+
+        amplitude = snapshot["amplitude"]
+        if amplitude is not None:
+            self.amplitude_inputs[ax].blockSignals(True)
+            self.amplitude_inputs[ax].setText(
+                f"{float(amplitude):.3f}"
+            )
+            self.amplitude_inputs[ax].blockSignals(False)
+
+        frequency = snapshot["frequency"]
+        if frequency is not None:
+            self.frequency_inputs[ax].blockSignals(True)
+            self.frequency_inputs[ax].setText(
+                f"{float(frequency):.3f}"
+            )
+            self.frequency_inputs[ax].blockSignals(False)
+
+        reference = snapshot["reference"]
+        if reference is not None:
+            self.reference_labels[ax].setText(
+                f"{float(reference) / 1000:.3f}"
+            )
+
+        voltage = snapshot["voltage"]
+        if voltage is not None:
+            self.read_voltage_labels[ax].setText(
+                f"{float(voltage):.3f}"
+            )
+
+        enabled = snapshot["enabled"]
+        if enabled is not None:
+            self.enable_checks[ax].blockSignals(True)
+            self.enable_checks[ax].setChecked(bool(enabled))
+            self.enable_checks[ax].blockSignals(False)
+
+        control_loop = snapshot["control_loop"]
+        if control_loop is not None:
+            self.ctrl_loop_checks[ax].blockSignals(True)
+            self.ctrl_loop_checks[ax].setChecked(bool(control_loop))
+            self.ctrl_loop_checks[ax].blockSignals(False)
+
+        is_referenced = snapshot["is_referenced"]
+        if is_referenced is not None:
+            self.valid_checks[ax].blockSignals(True)
+            self.valid_checks[ax].setChecked(bool(is_referenced))
+            self.valid_checks[ax].blockSignals(False)
+
         self.update_status(status, axes=[ax])
 
     def _on_continuous_error(self, message, ax):
@@ -1791,7 +1860,93 @@ class UI_NanoPos(DraggableFrame):
 
         self.update_status()
 
-
+    def _read_axis_snapshot(self, ax):
+        position = self._try_axis_methods(
+            ("move",),
+            ("getPosition", "getCurrentPosition"),
+            ax,
+        )
+        target = self._try_axis_methods(
+            ("move",),
+            ("getTargetPosition", "getControlTargetPosition"),
+            ax,
+        )
+        target_range = self._try_axis_methods(
+            ("control", "move", "status"),
+            (
+                "getControlRange",
+                "getTargetRange",
+                "getControlTargetRange",
+                "getPositionRange",
+                "getStatusTargetRange",
+            ),
+            ax,
+        )
+        amplitude = self._try_axis_methods(
+            ("control", "move"),
+            (
+                "getControlAmplitude",
+                "getAmplitude",
+                "getAmplitudeV",
+            ),
+            ax,
+        )
+        frequency = self._try_axis_methods(
+            ("control", "move"),
+            (
+                "getControlFrequency",
+                "getFrequency",
+                "getFrequencyHz",
+            ),
+            ax,
+        )
+        reference = self._try_axis_methods(
+            ("move", "status"),
+            (
+                "getReferencePosition",
+                "getRefPosition",
+                "getStatusReferencePosition",
+            ),
+            ax,
+        )
+        voltage = self._try_axis_methods(
+            ("control", "move", "status"),
+            (
+                "getControlVoltage",
+                "getReadVoltage",
+                "getVoltage",
+                "getStatusVoltage",
+            ),
+            ax,
+        )
+        enabled = self._try_axis_methods(
+            ("control",),
+            ("getControlOutput", "getOutputEnabled"),
+            ax,
+        )
+        control_loop = self._try_axis_methods(
+            ("control",),
+            ("getControlMove", "getControlLoop", "getMoveControl"),
+            ax,
+        )
+        is_referenced = self._try_axis_methods(
+            ("status",),
+            ("getStatusReference",),
+            ax,
+        )
+        
+        return {
+            "position": float(position)/1000 if position is not None else None,
+            "target": float(target)/1000 if target is not None else None,
+            "target_range": float(target_range)/1000 if target_range is not None else None,
+            "amplitude": amplitude/1000 if amplitude is not None else None,
+            "frequency": frequency/1000 if frequency is not None else None,
+            "reference": reference/1000 if reference is not None else None,
+            "voltage": voltage/1000 if voltage is not None else None,
+            "enabled": enabled,
+            "control_loop": control_loop,
+            "is_referenced": is_referenced,
+        }
 
 class UI_FilterWheel(DraggableFrame):
     def __init__(self,main_window,key):

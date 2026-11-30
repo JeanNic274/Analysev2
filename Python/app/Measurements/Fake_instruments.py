@@ -156,10 +156,10 @@ class control_nano:
         self.output = [True, True, True]
         self.move = [False, False, False]
 
-        self.amplitude = [40.0, 40.0, 40.0]
-        self.frequency = [1001.46, 1001.46, 1001.46]
+        self.amplitude = [20000.0, 20000.0, 20000.0]
+        self.frequency = [900, 400, 700]
         self.target_range = [100.0, 100.0, 100.0]
-        self.read_voltage = [21309.0, 21309.0, 21309.0]
+        self.read_voltage = [10000.0, 20000.0, 15000.0]
         self.lock = threading.Lock()
 
     def setControlOutput(self, axis, enabled):
