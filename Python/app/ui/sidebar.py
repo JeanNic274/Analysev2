@@ -1739,8 +1739,8 @@ class UI_NanoPos(DraggableFrame):
         )
         
         return {
-            "position":         float(position)/1000 if position is not None else None,
-            "target":           float(target)/1000 if target is not None else None,
+            "position":         position/1000 if position is not None else None,
+            "target":           target/1000 if target is not None else None,
             "target_range":     int(target_range) if target_range is not None else None,
             "amplitude":        amplitude/1000 if amplitude is not None else None,
             "frequency":        frequency/1000 if frequency is not None else None,
