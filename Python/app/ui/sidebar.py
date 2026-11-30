@@ -36,7 +36,7 @@ temp_msg('loading app processing funcs 6/8')
 from Python.app.Measurements.detection import Det_Andor, Handler_MH150
 from Python.app.Measurements.devices import Scanner
 temp_msg('loading app processing funcs 7/8')
-from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, MoveWorker
+from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker
 
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
@@ -1101,7 +1101,9 @@ class UI_NanoPos(DraggableFrame):
         
         self._cont_thread = {}
         self._cont_worker = {}
-
+        self._param_thread = {}
+        self._param_worker = {}
+        
         self._build()
 
     def _build(self):    
@@ -1158,20 +1160,12 @@ class UI_NanoPos(DraggableFrame):
             self.enable_checks[ax] = enable
             grid.addWidget(enable, 0, 1)
 
-            enable.toggled.connect(
-                lambda checked, axis=ax:
-                    self._set_axis_enabled(axis, checked)
-            )
 
             ctrl_loop = QPushButton("Ctrl loop")
             ctrl_loop.setCheckable(True)
             self.ctrl_loop_checks[ax] = ctrl_loop
             grid.addWidget(ctrl_loop, 0, 2)
 
-            ctrl_loop.toggled.connect(
-                lambda checked, axis=ax:
-                    self._set_control_loop(axis, checked)
-            )
 
             moving = QLabel("Moving")
             moving.setStyleSheet("color: gray")
@@ -1186,10 +1180,7 @@ class UI_NanoPos(DraggableFrame):
             target = RevertableLineEdit()
             target.setText("0")
             target.setFixedWidth(80)
-            target.editingFinished.connect(
-                lambda checked=False, ax=ax, field=target:
-                    self._set_pos(ax, field)
-            )
+
             self.target_inputs[ax] = target
             grid.addWidget(target, 3, 0)
 
@@ -1245,14 +1236,6 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(actual, 5, 0)
 
             read = QCheckBox("Read Cont.")
-            read.clicked.connect(
-                lambda checked=False, ax=ax:
-                    self.on_continuous_toggled(
-                        checked,
-                        ax,
-                    )
-            )
-            
             self.toggles_btns[ax] = read
             grid.addWidget(read, 6, 0)
 
@@ -1276,101 +1259,170 @@ class UI_NanoPos(DraggableFrame):
             self.amplitude_labels[ax] = amplitude_label
             self.frequency_labels[ax] = frequency_label
 
-            amplitude.editingFinished.connect(
-                lambda checked=False, ax=ax, field=amplitude:
-                    self._set_axis_parameter(ax, "amplitude", field.text())
-            )
 
-            frequency.editingFinished.connect(
-                lambda checked=False, ax=ax, field=frequency:
-                    self._set_axis_parameter(ax, "frequency", field.text())
-            )
-
-            rng.editingFinished.connect(
-                lambda checked=False, ax=ax, field=rng:   
-                    self._set_axis_parameter(ax, "target_range", field.text())
-            )
-
-            update_reference = QCheckBox('Upd. Ref.')
-            grid.addWidget(update_reference, 6, 2)
-
-
-            reset = QPushButton("Reset")
-            reset.clicked.connect(
-                lambda checked=False, ax=ax:
-                    self._set_pos(
-                        ax,
-                        text="0",
-                        absolute=True,
-                        label_update=self.cont_labels[ax],
-                    )
-            )
-            grid.addWidget(reset, 6, 1)
+            update_reference = QCheckBox("Upd. Ref.")
+            grid.addWidget(update_reference, 6, 1)
             
+            enable.toggled.connect(lambda checked, axis=ax : self.set_param(axis,"enable",value=checked))
+
+            ctrl_loop.toggled.connect(lambda checked, axis=ax : self.set_param(axis,"control_loop",value=checked))
+
+            target.editingFinished.connect(lambda ax=ax, field=target : self.set_param(ax,"target",text=field))
+
+            rng.editingFinished.connect(lambda ax=ax,field=rng : self.set_param(ax,"target_range",text=field))
+
+            amplitude.editingFinished.connect(lambda ax=ax, field=amplitude : self.set_param(ax,"amplitude",text=field))
+
+            frequency.editingFinished.connect(lambda ax=ax, field=frequency : self.set_param(ax,"frequency",text=field))
+
+            update_reference.toggled.connect(lambda checked, ax=ax : self.set_param(ax,"setControlReferenceAutoUpdate",value=checked))
 
 
             self.layout.addWidget(axis_frame)
             
         self.update_status()
         
-          
-    def _set_pos(
-        self,
-        axe,
-        pos_btn=None,
-        text=None,
-        absolute=True,
-        label_update=None,
-    ):
-        if pos_btn is not None:
-            text = pos_btn.text()
+    def set_param(self, axis, parameter, value=None, text=None):
+        device = getattr(
+            self.main,
+            "device_nanopositionner",
+            None,
+        )
 
-        try:
-            pos = int(float(text) * 1000)
-        except (TypeError, ValueError):
-            QMessageBox.warning(
+        if device is None:
+            QMessageBox.critical(
                 self,
-                "Invalid input",
-                f"'{text}' is not a valid number.",
+                "NanoPositioner error",
+                "NanoPositioner is not connected.",
             )
             return
 
-        self._thread = QThread()
-        self._worker = MoveWorker(
-            device=self.main.device_nanopositionner,
-            axe=axe,
-            coords=pos,
-            absolute=absolute,
-        )
-        self._worker.moveToThread(self._thread)
+        if text is not None:
+            if hasattr(text, "text"):
+                value = text.text()
+            else:
+                value = text
 
-        self._thread.started.connect(self._worker.run)
-        self._worker.error.connect(self._on_move_error)        
-        self._worker.finished.connect(
-            lambda finished, label=label_update:
-                (
-                    self._update_val(
-                        val=finished,
-                        label=label,
-                    ),
-                    self.update_status(axes=[axe]),
+        def execute():
+            if parameter == "enable":
+                device.control.setControlOutput(axis, bool(value))
+                return 
+
+            if parameter == "control_loop":
+                device.control.setControlMove(axis, bool(value))
+                return
+
+            if parameter == "setControlReferenceAutoUpdate":
+                device.control.setControlReferenceAutoUpdate(axis, bool(value))
+                return
+
+            if parameter == "target":
+                position_um = float(value)
+                position_nm = int(round(position_um * 1000))
+                result = device.move.setControlTargetPosition(
+                    axis,
+                    position_nm,
                 )
-        )
-        self._worker.finished.connect(self._thread.quit)
-        self._worker.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.start()
+                return
 
-    def _on_move_error(self, message="Unspecified Error"):
+            try:
+                numeric_value = float(value)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"Invalid numeric value for {parameter}: {value}"
+                )
+
+            setters = {
+                "target_range": "setControlTargetRange",
+                "amplitude": "setControlAmplitude",
+                "frequency": "setControlFrequency",
+                "setControlReferenceAutoUpdate": "setControlReferenceAutoUpdate",
+            }
+
+            method_name = setters.get(parameter)
+            if method_name is None:
+                raise ValueError(
+                    f"Unknown NanoPositioner parameter: {parameter}"
+                )
+
+            method = getattr(
+                device.control,
+                method_name,
+                None,
+            )
+            if not callable(method):
+                raise AttributeError(
+                    f"Controller does not implement "
+                    f"{method_name}"
+                )
+
+            return method(axis, numeric_value)
+
+        thread = self._param_thread.get(axis)
+        if thread is not None and thread.isRunning():
+            QMessageBox.warning(
+                self,
+                "NanoPositioner busy",
+                f"Axis {axis} already has a parameter update.",
+            )
+            return
+        
+
+        thread = QThread()
+        worker = SetParamWorker(execute)
+        self._param_thread[axis] = thread
+        self._param_worker[axis] = worker
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.completed.connect(
+            lambda success, a=axis, p=parameter:
+                self._on_param_completed(a, p)
+        )
+        worker.error.connect(
+            lambda message, a=axis:
+                self._on_param_error(a, message)
+        )
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(
+            lambda a=axis:
+                self._clear_param_refs(a)
+        )
+        thread.start()
+
+
+    def _on_param_completed(self, axis, parameter):
+        try:
+            snapshot = self._read_axis_snapshot(axis)
+            self._apply_axis_snapshot(
+                axis,
+                snapshot,
+                update_status=True,
+            )
+        except Exception as exc:
+            self._on_param_error(
+                axis,
+                f"Parameter update succeeded, but refresh failed: {exc}",
+            )
+
+    def _on_param_error(self, axis, message):
         QMessageBox.critical(
             self,
-            "Nano positionner error",
+            "NanoPositioner control error",
             message,
         )
+        snapshot = self._read_axis_snapshot(axis)
+        self._apply_axis_snapshot(
+            axis,
+            snapshot,
+            update_status=True,
+        )
 
-    def _update_val(self, val=0, label=None):
-        if label is not None:
-            label.setText(f"{val / 1000:.3f}")
+    def _clear_param_refs(self, axis):
+        self._param_thread[axis] = None
+        self._param_worker[axis] = None
+        
 
     def on_continuous_toggled(self, checked, axe):
         if checked:
