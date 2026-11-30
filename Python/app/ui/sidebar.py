@@ -1579,38 +1579,32 @@ class UI_NanoPos(DraggableFrame):
                 return value["result"]
         return value
 
-    def _try_axis_methods(self, owners, names, axis):
-        """
-        Try a list of method names on each AMC interface.
+    def _try_axis_methods(self, owner_name, name, axis):
+        owner = getattr(
+            self.main.device_nanopositionner,
+            owner_name,
+            None,
+        )
+        if owner is None:
+            print(f"Axis {axis} owner {owner_name} not found")
+            return None
 
-        owner names are expected to be 'move', 'control', or 'status'.
-        """
-        for owner_name in owners:
-            owner = getattr(
-                self.main.device_nanopositionner,
-                owner_name,
-                None,
-            )
-            if owner is None:
-                continue
+        method = getattr(owner, name, None)
+        if not callable(method):
+            print(f"Axis {axis} method {owner_name}.{name} not found or not callable")
+            return None
 
-            for name in names:
-                method = getattr(owner, name, None)
-                if not callable(method):
-                    continue
-
+        try:
+            value = method(axis)
+            if isinstance(value, dict) and "code" in value:
                 try:
-                    value = method(axis)
-                    print(f"Axis {axis} method {owner_name}.{name} returned: {value}")
-                    if isinstance(value, dict) and "code" in value:
-                        try:
-                            value = method()
-                        except Exception:
-                            raise RuntimeError(value)
+                    value = method()
+                except Exception:
+                    return None
 
-                    return self._rpc_value(value)
-                except (AttributeError, RuntimeError, Exception):
-                    continue
+            return self._rpc_value(value)
+        except (AttributeError, RuntimeError, Exception):
+            print(f"Axis {axis} method {owner_name}.{name} failed")
         return None
 
     def refresh_initial_values(self):
@@ -1626,12 +1620,12 @@ class UI_NanoPos(DraggableFrame):
 
     def _read_axis_snapshot(self, ax):
         position = self._try_axis_methods(
-            ("move",),
+            ("move"),
             ("getPosition"),
             ax,
         )
         target = self._try_axis_methods(
-            ("move",),
+            ("move"),
             ("getControlTargetPosition"),
             ax,
         )
@@ -1652,27 +1646,27 @@ class UI_NanoPos(DraggableFrame):
         )
         reference = self._try_axis_methods(
             ("control"),
-            ("getReferencePosition",),
+            ("getReferencePosition"),
             ax,
         )
         voltage = self._try_axis_methods(
             ("control"),
-            ("getCurrentOutputVoltage",),
+            ("getCurrentOutputVoltage"),
             ax,
         )
         enabled = self._try_axis_methods(
-            ("control",),
+            ("control"),
             ("getControlOutput"),
             ax,
         )
         control_loop = self._try_axis_methods(
-            ("control",),
+            ("control"),
             ("getControlMove"),
             ax,
         )
         is_referenced = self._try_axis_methods(
-            ("status",),
-            ("getStatusReference",),
+            ("status"),
+            ("getStatusReference"),
             ax,
         )
         
@@ -1690,7 +1684,6 @@ class UI_NanoPos(DraggableFrame):
         }
 
     def _apply_axis_snapshot(self, ax, snapshot, update_status=True):
-        print(f"Axis {ax} snapshot: {snapshot}")
         position = snapshot["position"]
         if position is not None:
             self.cont_labels[ax].setText(
