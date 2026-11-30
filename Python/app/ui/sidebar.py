@@ -1755,14 +1755,14 @@ class UI_NanoPos(DraggableFrame):
         position = snapshot["position"]
         if position is not None:
             self.cont_labels[ax].setText(
-                f"{position}"
+                f"{float(position):g}"
             )
 
         target = snapshot["target"]
         if target is not None:
             self.target_inputs[ax].blockSignals(True)
             self.target_inputs[ax].setText(
-                f"{target}"
+                f"{float(target):g}"
             )
             self.target_inputs[ax].blockSignals(False)
 
@@ -1778,7 +1778,7 @@ class UI_NanoPos(DraggableFrame):
         if amplitude is not None:
             self.amplitude_inputs[ax].blockSignals(True)
             self.amplitude_inputs[ax].setText(
-                f"{amplitude}"
+                f"{float(amplitude):g}"
             )
             self.amplitude_inputs[ax].blockSignals(False)
 
@@ -1786,19 +1786,19 @@ class UI_NanoPos(DraggableFrame):
         if frequency is not None:
             self.frequency_inputs[ax].blockSignals(True)
             self.frequency_inputs[ax].setText(
-                f"{frequency}"
+                f"{float(frequency):g}"
             )
             self.frequency_inputs[ax].blockSignals(False)
 
         reference = snapshot["reference"]
         if reference is not None:
             self.reference_labels[ax].setText(
-                f"{reference}"
+                f"{float(reference):g}"
             )
         voltage = snapshot["voltage"]
         if voltage is not None:
             self.read_voltage_labels[ax].setText(
-                f"{voltage}"
+                f"{float(voltage):g}"
             )
 
         enabled = snapshot["enabled"]
