@@ -174,8 +174,6 @@ class MainWindow(QMainWindow):
         os.kill(os.getpid(), signal.SIGINT)
         
     def start_measurement_mode(self):
-        # ------------ imports for measurement mode ------------
-        
         if not self.measurement_mode_on:
             self.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting LabScan.")
             btn_meas = QPushButton("Lab Scan")
@@ -224,15 +222,16 @@ class MainWindow(QMainWindow):
             
         # ----- Fake_NanoPositionner
         if self.device_nanopositionner == None:
-            if self.meas_mode =='fake':
-                self.device_nanopositionner = Fake_NanoPositionner()
-            elif self.meas_mode == 'exp':
-                try:
+            try:
+                if self.meas_mode =='fake':
+                    self.device_nanopositionner = Fake_NanoPositionner()
+                elif self.meas_mode == 'exp':
                     amc_address = "amc100num-a01-0248.local"
                     self.device_nanopositionner = AMC.Device(amc_address)
                     self.device_nanopositionner.connect()
-                except Exception as e:
-                    print(e)
+                self.sidebar_measure.UI_NanoPos.refresh_initial_values()
+            except Exception as e:
+                print(e)
             
         # ----- Fake_ESP300
         if self.device_ESP300 == None:

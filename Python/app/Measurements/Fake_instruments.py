@@ -117,8 +117,13 @@ class move_nano:
     def __init__(self):
         self.pos = [0, 0, 0]
         self.target = [0, 0, 0]
+        self.reference = [0, 0, 0]
         self.lock = threading.Lock()
 
+        
+    def getReferencePosition(self, axis):
+        with self.lock:
+            return int(self.reference[axis] * 1000)
     def setControlTargetPosition(self, axis, pos):
         pos = int(pos)
 
@@ -146,10 +151,15 @@ class move_nano:
             return self.target[axis]
 
 
-class control_nano:
+class control_nano:    
     def __init__(self):
         self.output = [True, True, True]
         self.move = [False, False, False]
+
+        self.amplitude = [40.0, 40.0, 40.0]
+        self.frequency = [1001.46, 1001.46, 1001.46]
+        self.target_range = [100.0, 100.0, 100.0]
+        self.read_voltage = [21309.0, 21309.0, 21309.0]
         self.lock = threading.Lock()
 
     def setControlOutput(self, axis, enabled):
@@ -169,7 +179,36 @@ class control_nano:
     def getControlMove(self, axis):
         with self.lock:
             return bool(self.move[axis])
+    def setAmplitude(self, axis, value):
+        with self.lock:
+            self.amplitude[axis] = float(value)
+        return self.amplitude[axis]
 
+    def getAmplitude(self, axis):
+        with self.lock:
+            return self.amplitude[axis]
+
+    def setFrequency(self, axis, value):
+        with self.lock:
+            self.frequency[axis] = float(value)
+        return self.frequency[axis]
+
+    def getFrequency(self, axis):
+        with self.lock:
+            return self.frequency[axis]
+
+    def setTargetRange(self, axis, value):
+        with self.lock:
+            self.target_range[axis] = float(value)
+        return self.target_range[axis]
+
+    def getTargetRange(self, axis):
+        with self.lock:
+            return self.target_range[axis]
+
+    def getReadVoltage(self, axis):
+        with self.lock:
+            return self.read_voltage[axis]
 
 class status_nano:
     def __init__(self, move, control):

@@ -1312,7 +1312,6 @@ class UI_NanoPos(DraggableFrame):
             self.layout.addWidget(axis_frame)
             
         self.update_status()
-        QTimer.singleShot(100, self.refresh_initial_values)
         
           
     def _set_pos(
@@ -1619,9 +1618,7 @@ class UI_NanoPos(DraggableFrame):
             ("Y", 2),
             ("Z", 1),
         )
-
         for name, axis in axis_mappings:
-            # Actual position: AMC returns nm, UI shows µm.
             position = self._try_axis_methods(
                 ("move",),
                 ("getPosition", "getCurrentPosition"),
@@ -1635,7 +1632,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Target position.
             target = self._try_axis_methods(
                 ("move",),
                 (
@@ -1653,7 +1649,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Target range, in nm.
             target_range = self._try_axis_methods(
                 ("control", "move", "status"),
                 (
@@ -1673,7 +1668,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Amplitude, in V.
             amplitude = self._try_axis_methods(
                 ("control", "move"),
                 (
@@ -1692,7 +1686,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Frequency, in Hz.
             frequency = self._try_axis_methods(
                 ("control", "move"),
                 (
@@ -1711,7 +1704,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Reference position, in µm.
             reference = self._try_axis_methods(
                 ("move", "status"),
                 (
@@ -1730,7 +1722,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Reference state.
             is_referenced = self._try_axis_methods(
                 ("status",),
                 ("getStatusReference",),
@@ -1743,7 +1734,6 @@ class UI_NanoPos(DraggableFrame):
                     valid.setChecked(bool(is_referenced))
                     valid.blockSignals(False)
 
-            # Read voltage, in mV.
             voltage = self._try_axis_methods(
                 ("control", "move", "status"),
                 (
@@ -1758,7 +1748,6 @@ class UI_NanoPos(DraggableFrame):
                 try:
                     voltage_value = float(voltage)
 
-                    # Convert to mV if the controller reports volts.
                     method_names = (
                         "getControlVoltage",
                         "getReadVoltage",
@@ -1776,7 +1765,6 @@ class UI_NanoPos(DraggableFrame):
                 except (TypeError, ValueError):
                     pass
 
-            # Enable/output state.
             enabled = self._try_axis_methods(
                 ("control",),
                 ("getControlOutput", "getOutputEnabled"),
@@ -1789,7 +1777,6 @@ class UI_NanoPos(DraggableFrame):
                     enable.setChecked(bool(enabled))
                     enable.blockSignals(False)
 
-            # Control-loop state.
             control_loop = self._try_axis_methods(
                 ("control",),
                 ("getControlMove", "getControlLoop", "getMoveControl"),
