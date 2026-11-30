@@ -1089,7 +1089,7 @@ class UI_NanoPos(DraggableFrame):
         self.enable_checks = {}
         self.ctrl_loop_checks = {}
         self.target_inputs = {}
-        self.ring_inputs = {}
+        self.rng_inputs = {}
         self.moving_labels = {}
         self.read_voltage_labels = {}
         self.reference_labels = {}
@@ -1147,26 +1147,35 @@ class UI_NanoPos(DraggableFrame):
             title.setStyleSheet("font-size: 12pt; font-weight: bold")
             grid.addWidget(title, 0, 0, 1, 2)
 
-            grid.addWidget(QLabel("Axis Model"), 0, 2)
+            # grid.addWidget(QLabel("Axis Model"), 0, 2)
             # model = QLineEdit("ECSx3030")
             # model.setReadOnly(True)
             # model.setFixedWidth(110)
             # grid.addWidget(model, 0, 3)
 
-            enable = QCheckBox("Enable")
-            enable.setChecked(True)
+            enable = QPushButton("Enable")
             self.enable_checks[ax] = enable
-            grid.addWidget(enable, 0, 4)
+            grid.addWidget(enable, 0, 1)
 
-            ctrl_loop = QCheckBox("Ctrl loop")
+            enable.toggled.connect(
+                lambda checked, axis=ax:
+                    self._set_axis_enabled(axis, checked)
+            )
+
+            ctrl_loop = QPushButton("Ctrl loop")
+            ctrl_loop.setCheckable(True)
             self.ctrl_loop_checks[ax] = ctrl_loop
-            grid.addWidget(ctrl_loop, 0, 5)
+            grid.addWidget(ctrl_loop, 0, 2)
 
-            moving = QLabel("● Moving")
+            ctrl_loop.toggled.connect(
+                lambda checked, axis=ax:
+                    self._set_control_loop(axis, checked)
+            )
+
+            moving = QLabel("Moving")
             moving.setStyleSheet("color: gray")
-            moving.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.moving_labels[ax] = moving
-            grid.addWidget(moving, 1, 4, 1, 2)
+            grid.addWidget(moving, 0, 3)
 
             grid.addWidget(QLabel("Target(µm)"), 2, 0)
             grid.addWidget(QLabel("Tgt. Rng.(nm)"), 2, 1)
@@ -1183,11 +1192,33 @@ class UI_NanoPos(DraggableFrame):
             self.target_inputs[ax] = target
             grid.addWidget(target, 3, 0)
 
-            ring = RevertableLineEdit()
-            ring.setText("100")
-            ring.setFixedWidth(80)
-            self.ring_inputs[ax] = ring
-            grid.addWidget(ring, 3, 1)
+            rng = RevertableLineEdit()
+            rng.setText("100")
+            rng.setFixedWidth(80)
+            self.rng_inputs[ax] = rng
+            grid.addWidget(rng, 3, 1)
+
+            in_range = QCheckBox()
+            in_range.setFixedSize(22, 22)
+            in_range.setEnabled(False)
+            in_range.setToolTip("Axis target range")
+            in_range.setStyleSheet("""
+                QCheckBox::indicator {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    border: 1px solid #777777;
+                    background-color: #2E5D35;
+                }
+
+                QCheckBox::indicator:checked {
+                    border: 1px solid #00C853;
+                    background-color: #00C853;
+                }
+            """)
+
+            self.target_range_labels[ax] = in_range
+            grid.addWidget(in_range, 3, 1, alignment=Qt.AlignRight | Qt.AlignVCenter)
 
             amplitude = RevertableLineEdit()
             amplitude.setText("40")
@@ -1201,14 +1232,9 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(frequency, 3, 3)
             self.frequency_inputs[ax] = frequency
 
-            fast_scan = QCheckBox("Fast\nScan")
-            grid.addWidget(fast_scan, 3, 5)
-
             grid.addWidget(QLabel("Act. Pos(µm)"), 4, 0)
-            grid.addWidget(QLabel("Read Volt.(mV)"), 4, 1)
-            grid.addWidget(QLabel("Ref Pos(µm)"), 4, 2)
-            grid.addWidget(QLabel("Valid"), 4, 3)
-            grid.addWidget(QLabel("Upd. Ref."), 4, 4)
+            grid.addWidget(QLabel("Ref Pos(µm)"), 4, 1)
+            grid.addWidget(QLabel("Read Volt.(mV)"), 4, 2)
 
             actual = QLabel("-")
             actual.setFixedWidth(85)
@@ -1217,9 +1243,7 @@ class UI_NanoPos(DraggableFrame):
             self.cont_labels[ax] = actual
             grid.addWidget(actual, 5, 0)
 
-            read = QPushButton("Read")
-            read.setCheckable(True)
-            read.setFixedWidth(55)
+            read = QCheckBox("Read Cont.")
             read.clicked.connect(
                 lambda checked=False, ax=ax:
                     self.on_continuous_toggled(
@@ -1227,24 +1251,24 @@ class UI_NanoPos(DraggableFrame):
                         ax,
                     )
             )
+            
             self.toggles_btns[ax] = read
-            grid.addWidget(read, 5, 0)
-
-            read_voltage = QLabel("-")
-            read_voltage.setFrameShape(QFrame.StyledPanel)
-            self.read_voltage_labels[ax] = read_voltage
-            grid.addWidget(read_voltage, 5, 1)
+            grid.addWidget(read, 6, 0)
 
             reference = QLabel("-")
             reference.setFrameShape(QFrame.StyledPanel)
             self.reference_labels[ax] = reference
-            grid.addWidget(reference, 5, 2)
+            grid.addWidget(reference, 5, 1)
 
-            valid = QCheckBox()
-            valid.setChecked(True)
+            read_voltage = QLabel("-")
+            read_voltage.setFrameShape(QFrame.StyledPanel)
+            self.read_voltage_labels[ax] = read_voltage
+            grid.addWidget(read_voltage, 5, 2)
+
+            valid = QCheckBox('Valid')
             valid.setEnabled(False)
             self.valid_checks[ax] = valid
-            grid.addWidget(valid, 5, 3)
+            grid.addWidget(valid, 6, 3)
 
             amplitude_label = QLabel("-")
             frequency_label = QLabel("-")
@@ -1261,23 +1285,14 @@ class UI_NanoPos(DraggableFrame):
                     self._set_axis_parameter(ax, "frequency", field.text())
             )
 
-            ring.editingFinished.connect(
-                lambda checked=False, ax=ax, field=ring:
+            rng.editingFinished.connect(
+                lambda checked=False, ax=ax, field=rng:   
                     self._set_axis_parameter(ax, "target_range", field.text())
             )
 
-            update_reference = QCheckBox()
-            grid.addWidget(update_reference, 5, 4)
+            update_reference = QCheckBox('Upd. Ref.')
+            grid.addWidget(update_reference, 6, 2)
 
-            auto_reference = QCheckBox("Auto\nRef.")
-            grid.addWidget(auto_reference, 5, 5)
-
-            move = QPushButton("Move")
-            move.clicked.connect(
-                lambda checked=False, ax=ax:
-                    self._set_pos(ax, self.target_inputs[ax])
-            )
-            grid.addWidget(move, 6, 0)
 
             reset = QPushButton("Reset")
             reset.clicked.connect(
@@ -1290,27 +1305,8 @@ class UI_NanoPos(DraggableFrame):
                     )
             )
             grid.addWidget(reset, 6, 1)
+            
 
-            in_range = QLabel("● In Range")
-            in_range.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            in_range.setStyleSheet("color: green")
-            grid.addWidget(in_range, 6, 3, 1, 3)
-
-            in_range = QLabel("● In Range")
-            in_range.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            in_range.setStyleSheet("color: green")
-            self.target_range_labels[ax] = in_range
-            grid.addWidget(in_range, 6, 3, 1, 3)
-
-            enable.toggled.connect(
-                lambda checked, axis=ax:
-                    self._set_axis_enabled(axis, checked)
-            )
-
-            ctrl_loop.toggled.connect(
-                lambda checked, axis=ax:
-                    self._set_control_loop(axis, checked)
-            )
 
             self.layout.addWidget(axis_frame)
             
@@ -1402,7 +1398,7 @@ class UI_NanoPos(DraggableFrame):
 
         def measure_fn():
             position = device.move.getPosition(ax) / 1000
-            status = self._read_axis_status()
+            status = self._read_axis_status([ax])
             return position, status
 
         self._cont_thread[ax] = QThread()
@@ -1446,7 +1442,7 @@ class UI_NanoPos(DraggableFrame):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
 
-    def _read_axis_status(self):
+    def _read_axis_status(self,axes=[]):
         amc = self.main.device_nanopositionner
         if amc is None:
             return None
@@ -1462,7 +1458,7 @@ class UI_NanoPos(DraggableFrame):
         # except Exception as exc:
         axis_flags = {}
 
-        for axis in (0, 1, 2):
+        for axis in axes:
             axis_flags[axis] = [
                 bool(amc.status.getStatusConnected(axis)),
                 bool(amc.control.getControlOutput(axis)),
@@ -1505,16 +1501,16 @@ class UI_NanoPos(DraggableFrame):
                 continue
 
             if not flags["connected"]:
-                label.setText("● Disconnected")
+                label.setText("Disconnected")
                 label.setStyleSheet("color: red")
             elif flags["moving"]:
-                label.setText("● Moving")
+                label.setText("Moving")
                 label.setStyleSheet("color: orange")
             elif flags["in_target_range"]:
-                label.setText("● Con./In Range")
+                label.setText("Con./In Range")
                 label.setStyleSheet("color: green")
             else:
-                label.setText("● Connected")
+                label.setText("Connected")
                 label.setStyleSheet("color: green")
 
             enable = self.enable_checks.get(axis)
@@ -1528,15 +1524,20 @@ class UI_NanoPos(DraggableFrame):
                 "target_range_labels",
                 {},
             ).get(axis)
-
+            
             if target_state is not None:
-                if flags["in_target_range"]:
-                    target_state.setText("● In Range")
-                    target_state.setStyleSheet("color: green")
-                else:
-                    target_state.setText("○ Out of Range")
-                    target_state.setStyleSheet("color: orange")
+                in_range = bool(flags["in_target_range"])
 
+                target_state.blockSignals(True)
+                target_state.setChecked(in_range)
+                target_state.blockSignals(False)
+
+                target_state.setToolTip(
+                    "In target range"
+                    if in_range
+                    else "Outside target range"
+                )
+                
             if flags["eot_forward"]:
                 print(f"Axis {axis}: forward end of travel reached")
 
@@ -1710,11 +1711,11 @@ class UI_NanoPos(DraggableFrame):
                     self.amplitude_inputs[axis].setText(
                         f"{float(amplitude):.3f}"
                     )
-                    ring_value = float(amplitude)
+                    rng_value = float(amplitude)
 
                     for child in self.findChildren(RevertableLineEdit):
-                        if child is self.ring_inputs.get(axis):
-                            child.setText(f"{ring_value:.3f}")
+                        if child is self.rng_inputs.get(axis):
+                            child.setText(f"{rng_value:.3f}")
             except Exception:
                 pass
 
