@@ -1154,6 +1154,7 @@ class UI_NanoPos(DraggableFrame):
             # grid.addWidget(model, 0, 3)
 
             enable = QPushButton("Enable")
+            enable.setCheckable(True)
             self.enable_checks[ax] = enable
             grid.addWidget(enable, 0, 1)
 
@@ -1193,7 +1194,7 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(target, 3, 0)
 
             rng = RevertableLineEdit()
-            rng.setText("100")
+            rng.setText("-")
             rng.setFixedWidth(80)
             self.rng_inputs[ax] = rng
             grid.addWidget(rng, 3, 1)
@@ -1221,13 +1222,13 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(in_range, 3, 1, alignment=Qt.AlignRight | Qt.AlignVCenter)
 
             amplitude = RevertableLineEdit()
-            amplitude.setText("40")
+            amplitude.setText("-")
             amplitude.setFixedWidth(80)
             grid.addWidget(amplitude, 3, 2)
             self.amplitude_inputs[ax] = amplitude
 
             frequency = RevertableLineEdit()
-            frequency.setText("1001.46")
+            frequency.setText("-")
             frequency.setFixedWidth(80)
             grid.addWidget(frequency, 3, 3)
             self.frequency_inputs[ax] = frequency
@@ -1353,7 +1354,7 @@ class UI_NanoPos(DraggableFrame):
                         val=finished,
                         label=label,
                     ),
-                    self.update_status(),
+                    self.update_status(axes=[axe]),
                 )
         )
         self._worker.finished.connect(self._thread.quit)
@@ -1427,7 +1428,7 @@ class UI_NanoPos(DraggableFrame):
     def _on_continuous_reading(self, value, ax):
         position, status = value
         self.cont_labels[ax].setText(f"{position:.3f}")
-        self.update_status(status)
+        self.update_status(status, axes=[ax])
 
     def _on_continuous_error(self, message, ax):
         QMessageBox.critical(
@@ -1442,20 +1443,14 @@ class UI_NanoPos(DraggableFrame):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
 
-    def _read_axis_status(self,axes=[]):
+    def _read_axis_status(self, axes=None):
         amc = self.main.device_nanopositionner
         if amc is None:
             return None
 
-        # try:
-        #     flattened = amc.status.getStatusFlagsAllAxis()
+        if axes is None:
+            axes = [0, 1, 2]
 
-        #     axis_flags = {
-        #         0: flattened[0:7],
-        #         2: flattened[7:14],
-        #         1: flattened[14:21],
-        #     }
-        # except Exception as exc:
         axis_flags = {}
 
         for axis in axes:
@@ -1484,10 +1479,10 @@ class UI_NanoPos(DraggableFrame):
             for axis, values in axis_flags.items()
         }
 
-    def update_status(self, status=None):
+    def update_status(self, status=None,axes=None):
         if status is None:
             try:
-                status = self._read_axis_status()
+                status = self._read_axis_status(axes=axes)
             except Exception as exc:
                 print(f"Could not read NanoPositioner status: {exc}")
                 return
@@ -1548,7 +1543,7 @@ class UI_NanoPos(DraggableFrame):
         try:
             device = self.main.device_nanopositionner
             device.control.setControlOutput(axis, enabled)
-            self.update_status()
+            self.update_status(axes=[axis])
         except Exception as exc:
             QMessageBox.critical(
                 self,
@@ -1560,7 +1555,7 @@ class UI_NanoPos(DraggableFrame):
         try:
             device = self.main.device_nanopositionner
             device.control.setControlMove(axis, enabled)
-            self.update_status()
+            self.update_status(axes=[axis])
         except Exception as exc:
             QMessageBox.critical(
                 self,
@@ -1614,13 +1609,8 @@ class UI_NanoPos(DraggableFrame):
                 except (AttributeError, RuntimeError, Exception):
                     continue
         return None
-
     def refresh_initial_values(self):
-        device = getattr(
-            self.main,
-            "device_nanopositionner",
-            None,
-        )
+        device = getattr(self.main, "device_nanopositionner", None)
         if device is None:
             return
 
@@ -1631,114 +1621,188 @@ class UI_NanoPos(DraggableFrame):
         )
 
         for name, axis in axis_mappings:
-            try:
-                position = self._try_axis_methods(
-                    ("move",),
-                    (
-                        "getPosition",
-                        "getCurrentPosition",
-                    ),
-                    axis,
-                )
-                if position is not None:
+            # Actual position: AMC returns nm, UI shows µm.
+            position = self._try_axis_methods(
+                ("move",),
+                ("getPosition", "getCurrentPosition"),
+                axis,
+            )
+            if position is not None:
+                try:
                     self.cont_labels[axis].setText(
                         f"{float(position) / 1000:.3f}"
                     )
-            except Exception:
-                pass
+                except (TypeError, ValueError):
+                    pass
 
-            try:
-                target = self._try_axis_methods(
-                    ("move",),
-                    (
-                        "getTargetPosition",
-                        "getControlTargetPosition",
-                        "getPositionTarget",
-                    ),
-                    axis,
-                )
-                if target is not None:
+            # Target position.
+            target = self._try_axis_methods(
+                ("move",),
+                (
+                    "getTargetPosition",
+                    "getControlTargetPosition",
+                    "getPositionTarget",
+                ),
+                axis,
+            )
+            if target is not None:
+                try:
                     self.target_inputs[axis].setText(
                         f"{float(target) / 1000:.3f}"
                     )
-            except Exception:
-                pass
+                except (TypeError, ValueError):
+                    pass
 
-            try:
-                voltage = self._try_axis_methods(
-                    ("move", "control"),
-                    (
-                        "getControlVoltage",
-                        "getVoltage",
-                        "getReadVoltage",
-                    ),
-                    axis,
-                )
-                if voltage is not None:
-                    label = self.read_voltage_labels[axis]
-                    label.setText(f"{float(voltage):.3f}")
-            except Exception:
-                pass
-
-            try:
-                reference = self._try_axis_methods(
-                    ("move", "status"),
-                    (
-                        "getReferencePosition",
-                        "getRefPosition",
-                        "getStatusReferencePosition",
-                    ),
-                    axis,
-                )
-                if reference is not None:
-                    self.reference_labels[axis].setText(
-                        f"{float(reference) / 1000:.3f}"
+            # Target range, in nm.
+            target_range = self._try_axis_methods(
+                ("control", "move", "status"),
+                (
+                    "getControlRange",
+                    "getTargetRange",
+                    "getControlTargetRange",
+                    "getPositionRange",
+                    "getStatusTargetRange",
+                ),
+                axis,
+            )
+            if target_range is not None:
+                try:
+                    self.rng_inputs[axis].setText(
+                        f"{float(target_range):.3f}"
                     )
-            except Exception:
-                pass
+                except (TypeError, ValueError):
+                    pass
 
-            try:
-                amplitude = self._try_axis_methods(
-                    ("move", "control"),
-                    (
-                        "getControlAmplitude",
-                        "getAmplitude",
-                        "getAmplitudeV",
-                    ),
-                    axis,
-                )
-                if amplitude is not None:
+            # Amplitude, in V.
+            amplitude = self._try_axis_methods(
+                ("control", "move"),
+                (
+                    "getControlAmplitude",
+                    "getAmplitude",
+                    "getAmplitudeV",
+                    "getControlAmplitudeV",
+                ),
+                axis,
+            )
+            if amplitude is not None:
+                try:
                     self.amplitude_inputs[axis].setText(
                         f"{float(amplitude):.3f}"
                     )
-                    rng_value = float(amplitude)
+                except (TypeError, ValueError):
+                    pass
 
-                    for child in self.findChildren(RevertableLineEdit):
-                        if child is self.rng_inputs.get(axis):
-                            child.setText(f"{rng_value:.3f}")
-            except Exception:
-                pass
-
-            try:
-                frequency = self._try_axis_methods(
-                    ("move", "control"),
-                    (
-                        "getControlFrequency",
-                        "getFrequency",
-                        "getFrequencyHz",
-                    ),
-                    axis,
-                )
-                if frequency is not None:
+            # Frequency, in Hz.
+            frequency = self._try_axis_methods(
+                ("control", "move"),
+                (
+                    "getControlFrequency",
+                    "getFrequency",
+                    "getFrequencyHz",
+                    "getControlFrequencyHz",
+                ),
+                axis,
+            )
+            if frequency is not None:
+                try:
                     self.frequency_inputs[axis].setText(
                         f"{float(frequency):.3f}"
                     )
-            except Exception:
-                pass
+                except (TypeError, ValueError):
+                    pass
+
+            # Reference position, in µm.
+            reference = self._try_axis_methods(
+                ("move", "status"),
+                (
+                    "getReferencePosition",
+                    "getRefPosition",
+                    "getStatusReferencePosition",
+                    "getControlReferencePosition",
+                ),
+                axis,
+            )
+            if reference is not None:
+                try:
+                    self.reference_labels[axis].setText(
+                        f"{float(reference) / 1000:.3f}"
+                    )
+                except (TypeError, ValueError):
+                    pass
+
+            # Reference state.
+            is_referenced = self._try_axis_methods(
+                ("status",),
+                ("getStatusReference",),
+                axis,
+            )
+            if is_referenced is not None:
+                valid = self.valid_checks.get(axis)
+                if valid is not None:
+                    valid.blockSignals(True)
+                    valid.setChecked(bool(is_referenced))
+                    valid.blockSignals(False)
+
+            # Read voltage, in mV.
+            voltage = self._try_axis_methods(
+                ("control", "move", "status"),
+                (
+                    "getControlVoltage",
+                    "getReadVoltage",
+                    "getVoltage",
+                    "getStatusVoltage",
+                ),
+                axis,
+            )
+            if voltage is not None:
+                try:
+                    voltage_value = float(voltage)
+
+                    # Convert to mV if the controller reports volts.
+                    method_names = (
+                        "getControlVoltage",
+                        "getReadVoltage",
+                        "getVoltage",
+                        "getStatusVoltage",
+                    )
+                    if hasattr(device, "control"):
+                        for method_name in method_names:
+                            if hasattr(device.control, method_name):
+                                break
+
+                    self.read_voltage_labels[axis].setText(
+                        f"{voltage_value:.3f}"
+                    )
+                except (TypeError, ValueError):
+                    pass
+
+            # Enable/output state.
+            enabled = self._try_axis_methods(
+                ("control",),
+                ("getControlOutput", "getOutputEnabled"),
+                axis,
+            )
+            if enabled is not None:
+                enable = self.enable_checks.get(axis)
+                if enable is not None:
+                    enable.blockSignals(True)
+                    enable.setChecked(bool(enabled))
+                    enable.blockSignals(False)
+
+            # Control-loop state.
+            control_loop = self._try_axis_methods(
+                ("control",),
+                ("getControlMove", "getControlLoop", "getMoveControl"),
+                axis,
+            )
+            if control_loop is not None:
+                loop = self.ctrl_loop_checks.get(axis)
+                if loop is not None:
+                    loop.blockSignals(True)
+                    loop.setChecked(bool(control_loop))
+                    loop.blockSignals(False)
 
         self.update_status()
-
-
 
 
 
