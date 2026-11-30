@@ -1327,6 +1327,8 @@ class UI_NanoPos(DraggableFrame):
 
             try:
                 numeric_value = float(value)
+                if parameter == "amplitude" or parameter == "frequency":
+                    numeric_value = int(round(numeric_value * 1000))
             except (TypeError, ValueError):
                 raise ValueError(
                     f"Invalid numeric value for {parameter}: {value}"
@@ -1336,7 +1338,6 @@ class UI_NanoPos(DraggableFrame):
                 "target_range": "setControlTargetRange",
                 "amplitude": "setControlAmplitude",
                 "frequency": "setControlFrequency",
-                "setControlReferenceAutoUpdate": "setControlReferenceAutoUpdate",
             }
 
             method_name = setters.get(parameter)
@@ -1723,16 +1724,16 @@ class UI_NanoPos(DraggableFrame):
         )
         
         return {
-            "position": float(position)/1000 if position is not None else None,
-            "target": float(target)/1000 if target is not None else None,
-            "target_range": float(target_range)/1000 if target_range is not None else None,
-            "amplitude": amplitude/1000 if amplitude is not None else None,
-            "frequency": frequency/1000 if frequency is not None else None,
-            "reference": reference/1000 if reference is not None else None,
-            "voltage": voltage/1000 if voltage is not None else None,
-            "enabled": enabled,
-            "control_loop": control_loop,
-            "is_referenced": is_referenced,
+            "position":         float(position)/1000 if position is not None else None,
+            "target":           float(target)/1000 if target is not None else None,
+            "target_range":     target_range if target_range is not None else None,
+            "amplitude":        amplitude/1000 if amplitude is not None else None,
+            "frequency":        frequency/1000 if frequency is not None else None,
+            "reference":        reference/1000 if reference is not None else None,
+            "voltage":          voltage/1000 if voltage is not None else None,
+            "enabled":          enabled,
+            "control_loop":     control_loop,
+            "is_referenced":    is_referenced,
         }
 
     def _apply_axis_snapshot(self, ax, snapshot, update_status=True):
