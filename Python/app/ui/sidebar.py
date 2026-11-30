@@ -1628,65 +1628,47 @@ class UI_NanoPos(DraggableFrame):
     def _read_axis_snapshot(self, ax):
         position = self._try_axis_methods(
             ("move",),
-            ("getPosition", "getCurrentPosition"),
+            ("getPosition"),
             ax,
         )
         target = self._try_axis_methods(
             ("move",),
-            ("getTargetPosition", "getControlTargetPosition"),
+            ("getControlTargetPosition"),
             ax,
         )
         target_range = self._try_axis_methods(
-            ("control", "move", "status"),
-            (
-                "getControlRange",
-                "getTargetRange",
-                "getControlTargetRange",
-                "getPositionRange",
-                "getStatusTargetRange",
-            ),
+            ("control"),
+            ("getControlTargetRange"),
             ax,
         )
         amplitude = self._try_axis_methods(
-            ("control", "move"),
-            (
-                "getControlAmplitude",
-                "getAmplitude",
-                "getAmplitudeV",
-            ),
+            ("control"),
+            ("getControlAmplitude"),
             ax,
         )
         frequency = self._try_axis_methods(
-            ("control", "move"),
-            (
-                "getControlFrequency",
-                "getFrequency",
-                "getFrequencyHz",
-            ),
+            ("control"),
+            ("getControlFrequency"),
             ax,
         )
         reference = self._try_axis_methods(
             ("control"),
-            (
-                "getReferencePosition",
-            ),
+            ("getReferencePosition",),
             ax,
         )
         voltage = self._try_axis_methods(
             ("control"),
-            (
-                "getCurrentOutputVoltage",
-            ),
+            ("getCurrentOutputVoltage",),
             ax,
         )
         enabled = self._try_axis_methods(
             ("control",),
-            ("getControlOutput", "getOutputEnabled"),
+            ("getControlOutput"),
             ax,
         )
         control_loop = self._try_axis_methods(
             ("control",),
-            ("getControlMove", "getControlLoop", "getMoveControl"),
+            ("getControlMove"),
             ax,
         )
         is_referenced = self._try_axis_methods(
@@ -1752,7 +1734,7 @@ class UI_NanoPos(DraggableFrame):
             self.reference_labels[ax].setText(
                 f"{float(reference):.3f}"
             )
-
+        print(f"Axis {ax} snapshot: {snapshot}")
         voltage = snapshot["voltage"]
         if voltage is not None:
             self.read_voltage_labels[ax].setText(
