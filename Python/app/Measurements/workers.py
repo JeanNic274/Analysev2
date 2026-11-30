@@ -236,28 +236,22 @@ class ScanWorker(QObject):
                 comments="#",          
                 fmt=fmts,   
             )
-
-class MoveWorker(QObject):
-    finished = Signal(int)  
+            
+            
+class SetParamWorker(QObject):
+    completed = Signal(bool)
     error = Signal(str)
-    
-    def __init__(self, device, axe, coords, absolute = True):
+    finished = Signal()
+
+    def __init__(self, operation):
         super().__init__()
-        self.device = device
-        self.axe = axe
-        self.coords = coords
-        self.absolute = absolute
+        self.operation = operation
 
     def run(self):
-        val = 0
         try:
-            if not self.absolute:
-                self.coords += round(self.device.move.getPosition(self.axe),-1)
-            self.device.move.setControlTargetPosition(self.axe,self.coords)
-            self.device.wait_until_stable(self.axe)
-            val = self.device.move.getPosition(self.axe)
-        except Exception as e:
-            traceback.print_exc()
-            self.error.emit(str(e))
+            self.operation()
+            self.completed.emit(True)
+        except Exception as exc:
+            self.error.emit(str(exc))
         finally:
-            self.finished.emit(val) 
+            self.finished.emit()
