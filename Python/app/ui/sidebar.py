@@ -1424,80 +1424,16 @@ class UI_NanoPos(DraggableFrame):
         worker = self._cont_worker.get(ax)
         if worker is not None:
             worker.stop()
-
+            
     def _on_continuous_reading(self, value, ax):
         snapshot, status = value
-
-        position = snapshot["position"]
-        if position is not None:
-            self.cont_labels[ax].setText(
-                f"{float(position) / 1000:.3f}"
-            )
-
-        target = snapshot["target"]
-        if target is not None:
-            self.target_inputs[ax].blockSignals(True)
-            self.target_inputs[ax].setText(
-                f"{float(target) / 1000:.3f}"
-            )
-            self.target_inputs[ax].blockSignals(False)
-
-        target_range = snapshot["target_range"]
-        if target_range is not None:
-            self.rng_inputs[ax].blockSignals(True)
-            self.rng_inputs[ax].setText(
-                f"{float(target_range):.3f}"
-            )
-            self.rng_inputs[ax].blockSignals(False)
-
-        amplitude = snapshot["amplitude"]
-        if amplitude is not None:
-            self.amplitude_inputs[ax].blockSignals(True)
-            self.amplitude_inputs[ax].setText(
-                f"{float(amplitude):.3f}"
-            )
-            self.amplitude_inputs[ax].blockSignals(False)
-
-        frequency = snapshot["frequency"]
-        if frequency is not None:
-            self.frequency_inputs[ax].blockSignals(True)
-            self.frequency_inputs[ax].setText(
-                f"{float(frequency):.3f}"
-            )
-            self.frequency_inputs[ax].blockSignals(False)
-
-        reference = snapshot["reference"]
-        if reference is not None:
-            self.reference_labels[ax].setText(
-                f"{float(reference) / 1000:.3f}"
-            )
-
-        voltage = snapshot["voltage"]
-        if voltage is not None:
-            self.read_voltage_labels[ax].setText(
-                f"{float(voltage):.3f}"
-            )
-
-        enabled = snapshot["enabled"]
-        if enabled is not None:
-            self.enable_checks[ax].blockSignals(True)
-            self.enable_checks[ax].setChecked(bool(enabled))
-            self.enable_checks[ax].blockSignals(False)
-
-        control_loop = snapshot["control_loop"]
-        if control_loop is not None:
-            self.ctrl_loop_checks[ax].blockSignals(True)
-            self.ctrl_loop_checks[ax].setChecked(bool(control_loop))
-            self.ctrl_loop_checks[ax].blockSignals(False)
-
-        is_referenced = snapshot["is_referenced"]
-        if is_referenced is not None:
-            self.valid_checks[ax].blockSignals(True)
-            self.valid_checks[ax].setChecked(bool(is_referenced))
-            self.valid_checks[ax].blockSignals(False)
-
+        self._apply_axis_snapshot(
+            ax,
+            snapshot,
+            update_status=False,
+        )
         self.update_status(status, axes=[ax])
-
+        
     def _on_continuous_error(self, message, ax):
         QMessageBox.critical(
             self,
@@ -1677,186 +1613,15 @@ class UI_NanoPos(DraggableFrame):
                 except (AttributeError, RuntimeError, Exception):
                     continue
         return None
+
     def refresh_initial_values(self):
         device = getattr(self.main, "device_nanopositionner", None)
         if device is None:
             return
 
-        axis_mappings = (
-            ("X", 0),
-            ("Y", 2),
-            ("Z", 1),
-        )
-        for name, axis in axis_mappings:
-            position = self._try_axis_methods(
-                ("move",),
-                ("getPosition", "getCurrentPosition"),
-                axis,
-            )
-            if position is not None:
-                try:
-                    self.cont_labels[axis].setText(
-                        f"{float(position) / 1000:.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            target = self._try_axis_methods(
-                ("move",),
-                (
-                    "getTargetPosition",
-                    "getControlTargetPosition",
-                    "getPositionTarget",
-                ),
-                axis,
-            )
-            if target is not None:
-                try:
-                    self.target_inputs[axis].setText(
-                        f"{float(target) / 1000:.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            target_range = self._try_axis_methods(
-                ("control", "move", "status"),
-                (
-                    "getControlRange",
-                    "getTargetRange",
-                    "getControlTargetRange",
-                    "getPositionRange",
-                    "getStatusTargetRange",
-                ),
-                axis,
-            )
-            if target_range is not None:
-                try:
-                    self.rng_inputs[axis].setText(
-                        f"{float(target_range):.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            amplitude = self._try_axis_methods(
-                ("control", "move"),
-                (
-                    "getControlAmplitude",
-                    "getAmplitude",
-                    "getAmplitudeV",
-                    "getControlAmplitudeV",
-                ),
-                axis,
-            )
-            if amplitude is not None:
-                try:
-                    self.amplitude_inputs[axis].setText(
-                        f"{float(amplitude):.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            frequency = self._try_axis_methods(
-                ("control", "move"),
-                (
-                    "getControlFrequency",
-                    "getFrequency",
-                    "getFrequencyHz",
-                    "getControlFrequencyHz",
-                ),
-                axis,
-            )
-            if frequency is not None:
-                try:
-                    self.frequency_inputs[axis].setText(
-                        f"{float(frequency):.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            reference = self._try_axis_methods(
-                ("move", "status"),
-                (
-                    "getReferencePosition",
-                    "getRefPosition",
-                    "getStatusReferencePosition",
-                    "getControlReferencePosition",
-                ),
-                axis,
-            )
-            if reference is not None:
-                try:
-                    self.reference_labels[axis].setText(
-                        f"{float(reference) / 1000:.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            is_referenced = self._try_axis_methods(
-                ("status",),
-                ("getStatusReference",),
-                axis,
-            )
-            if is_referenced is not None:
-                valid = self.valid_checks.get(axis)
-                if valid is not None:
-                    valid.blockSignals(True)
-                    valid.setChecked(bool(is_referenced))
-                    valid.blockSignals(False)
-
-            voltage = self._try_axis_methods(
-                ("control", "move", "status"),
-                (
-                    "getControlVoltage",
-                    "getReadVoltage",
-                    "getVoltage",
-                    "getStatusVoltage",
-                ),
-                axis,
-            )
-            if voltage is not None:
-                try:
-                    voltage_value = float(voltage)
-
-                    method_names = (
-                        "getControlVoltage",
-                        "getReadVoltage",
-                        "getVoltage",
-                        "getStatusVoltage",
-                    )
-                    if hasattr(device, "control"):
-                        for method_name in method_names:
-                            if hasattr(device.control, method_name):
-                                break
-
-                    self.read_voltage_labels[axis].setText(
-                        f"{voltage_value:.3f}"
-                    )
-                except (TypeError, ValueError):
-                    pass
-
-            enabled = self._try_axis_methods(
-                ("control",),
-                ("getControlOutput", "getOutputEnabled"),
-                axis,
-            )
-            if enabled is not None:
-                enable = self.enable_checks.get(axis)
-                if enable is not None:
-                    enable.blockSignals(True)
-                    enable.setChecked(bool(enabled))
-                    enable.blockSignals(False)
-
-            control_loop = self._try_axis_methods(
-                ("control",),
-                ("getControlMove", "getControlLoop", "getMoveControl"),
-                axis,
-            )
-            if control_loop is not None:
-                loop = self.ctrl_loop_checks.get(axis)
-                if loop is not None:
-                    loop.blockSignals(True)
-                    loop.setChecked(bool(control_loop))
-                    loop.blockSignals(False)
+        for axis in (0, 1, 2):
+            snapshot = self._read_axis_snapshot(axis)
+            self._apply_axis_snapshot(axis, snapshot)
 
         self.update_status()
 
@@ -1947,6 +1712,80 @@ class UI_NanoPos(DraggableFrame):
             "control_loop": control_loop,
             "is_referenced": is_referenced,
         }
+
+    def _apply_axis_snapshot(self, ax, snapshot, update_status=True):
+        position = snapshot["position"]
+        if position is not None:
+            self.cont_labels[ax].setText(
+                f"{float(position):.3f}"
+            )
+
+        target = snapshot["target"]
+        if target is not None:
+            self.target_inputs[ax].blockSignals(True)
+            self.target_inputs[ax].setText(
+                f"{float(target):.3f}"
+            )
+            self.target_inputs[ax].blockSignals(False)
+
+        target_range = snapshot["target_range"]
+        if target_range is not None:
+            self.rng_inputs[ax].blockSignals(True)
+            self.rng_inputs[ax].setText(
+                f"{float(target_range):.3f}"
+            )
+            self.rng_inputs[ax].blockSignals(False)
+
+        amplitude = snapshot["amplitude"]
+        if amplitude is not None:
+            self.amplitude_inputs[ax].blockSignals(True)
+            self.amplitude_inputs[ax].setText(
+                f"{float(amplitude):.3f}"
+            )
+            self.amplitude_inputs[ax].blockSignals(False)
+
+        frequency = snapshot["frequency"]
+        if frequency is not None:
+            self.frequency_inputs[ax].blockSignals(True)
+            self.frequency_inputs[ax].setText(
+                f"{float(frequency):.3f}"
+            )
+            self.frequency_inputs[ax].blockSignals(False)
+
+        reference = snapshot["reference"]
+        if reference is not None:
+            self.reference_labels[ax].setText(
+                f"{float(reference):.3f}"
+            )
+
+        voltage = snapshot["voltage"]
+        if voltage is not None:
+            self.read_voltage_labels[ax].setText(
+                f"{float(voltage):.3f}"
+            )
+
+        enabled = snapshot["enabled"]
+        if enabled is not None:
+            self.enable_checks[ax].blockSignals(True)
+            self.enable_checks[ax].setChecked(bool(enabled))
+            self.enable_checks[ax].blockSignals(False)
+
+        control_loop = snapshot["control_loop"]
+        if control_loop is not None:
+            self.ctrl_loop_checks[ax].blockSignals(True)
+            self.ctrl_loop_checks[ax].setChecked(bool(control_loop))
+            self.ctrl_loop_checks[ax].blockSignals(False)
+
+        is_referenced = snapshot["is_referenced"]
+        if is_referenced is not None:
+            self.valid_checks[ax].blockSignals(True)
+            self.valid_checks[ax].setChecked(bool(is_referenced))
+            self.valid_checks[ax].blockSignals(False)
+
+        if update_status:
+            self.update_status(axes=[ax])
+
+
 
 class UI_FilterWheel(DraggableFrame):
     def __init__(self,main_window,key):
