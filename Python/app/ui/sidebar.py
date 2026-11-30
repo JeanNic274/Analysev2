@@ -1304,60 +1304,75 @@ class UI_NanoPos(DraggableFrame):
                 value = text
 
         def execute():
-            if parameter == "enable":
-                device.control.setControlOutput(axis, bool(value))
-                return 
+            control = getattr(device, "control", None)
+            move = getattr(device, "move", None)
 
-            if parameter == "control_loop":
-                device.control.setControlMove(axis, bool(value))
-                return
+            boolean_parameters = {
+                "enable": (
+                    control,
+                    "setControlOutput",
+                    lambda v: bool(v),
+                ),
+                "control_loop": (
+                    control,
+                    "setControlMove",
+                    lambda v: bool(v),
+                ),
+                "setControlReferenceAutoUpdate": (
+                    control,
+                    "setControlReferenceAutoUpdate",
+                    lambda v: bool(v),
+                ),
+            }
 
-            if parameter == "setControlReferenceAutoUpdate":
-                device.control.setControlReferenceAutoUpdate(axis, bool(value))
-                return
+            numeric_parameters = {
+                "target_range": (
+                    control,
+                    "setControlTargetRange",
+                    lambda v: float(v),
+                ),
+                "amplitude": (
+                    control,
+                    "setControlAmplitude",
+                    lambda v: int(round(float(v) * 1000)),
+                ),
+                "frequency": (
+                    control,
+                    "setControlFrequency",
+                    lambda v: int(round(float(v) * 1000)),
+                ),
+            }
 
             if parameter == "target":
-                position_um = float(value)
-                position_nm = int(round(position_um * 1000))
-                result = device.move.setControlTargetPosition(
+                position_nm = int(round(float(value) * 1000))
+
+                move.setControlTargetPosition(
                     axis,
                     position_nm,
                 )
                 return
 
-            try:
-                numeric_value = float(value)
-                if parameter == "amplitude" or parameter == "frequency":
-                    numeric_value = int(round(numeric_value * 1000))
-            except (TypeError, ValueError):
-                raise ValueError(
-                    f"Invalid numeric value for {parameter}: {value}"
+            if parameter in boolean_parameters:
+                owner, method_name, converter = (
+                    boolean_parameters[parameter]
                 )
-
-            setters = {
-                "target_range": "setControlTargetRange",
-                "amplitude": "setControlAmplitude",
-                "frequency": "setControlFrequency",
-            }
-
-            method_name = setters.get(parameter)
-            if method_name is None:
+            elif parameter in numeric_parameters:
+                owner, method_name, converter = (
+                    numeric_parameters[parameter]
+                )
+            else:
                 raise ValueError(
                     f"Unknown NanoPositioner parameter: {parameter}"
                 )
 
-            method = getattr(
-                device.control,
-                method_name,
-                None,
-            )
+            method = getattr(owner, method_name, None)
             if not callable(method):
                 raise AttributeError(
-                    f"Controller does not implement "
-                    f"{method_name}"
+                    f"{owner.__class__.__name__} "
+                    f"does not implement {method_name}"
                 )
 
-            return method(axis, numeric_value)
+            method(axis, converter(value))
 
         thread = self._param_thread.get(axis)
         if thread is not None and thread.isRunning():
@@ -1726,7 +1741,7 @@ class UI_NanoPos(DraggableFrame):
         return {
             "position":         float(position)/1000 if position is not None else None,
             "target":           float(target)/1000 if target is not None else None,
-            "target_range":     target_range if target_range is not None else None,
+            "target_range":     int(target_range) if target_range is not None else None,
             "amplitude":        amplitude/1000 if amplitude is not None else None,
             "frequency":        frequency/1000 if frequency is not None else None,
             "reference":        reference/1000 if reference is not None else None,
@@ -1740,14 +1755,14 @@ class UI_NanoPos(DraggableFrame):
         position = snapshot["position"]
         if position is not None:
             self.cont_labels[ax].setText(
-                f"{float(position):.3f}"
+                f"{position}"
             )
 
         target = snapshot["target"]
         if target is not None:
             self.target_inputs[ax].blockSignals(True)
             self.target_inputs[ax].setText(
-                f"{float(target):.3f}"
+                f"{target}"
             )
             self.target_inputs[ax].blockSignals(False)
 
@@ -1755,7 +1770,7 @@ class UI_NanoPos(DraggableFrame):
         if target_range is not None:
             self.rng_inputs[ax].blockSignals(True)
             self.rng_inputs[ax].setText(
-                f"{float(target_range):.3f}"
+                f"{target_range}"
             )
             self.rng_inputs[ax].blockSignals(False)
 
@@ -1763,7 +1778,7 @@ class UI_NanoPos(DraggableFrame):
         if amplitude is not None:
             self.amplitude_inputs[ax].blockSignals(True)
             self.amplitude_inputs[ax].setText(
-                f"{float(amplitude):.3f}"
+                f"{amplitude}"
             )
             self.amplitude_inputs[ax].blockSignals(False)
 
@@ -1771,19 +1786,19 @@ class UI_NanoPos(DraggableFrame):
         if frequency is not None:
             self.frequency_inputs[ax].blockSignals(True)
             self.frequency_inputs[ax].setText(
-                f"{float(frequency):.3f}"
+                f"{frequency}"
             )
             self.frequency_inputs[ax].blockSignals(False)
 
         reference = snapshot["reference"]
         if reference is not None:
             self.reference_labels[ax].setText(
-                f"{float(reference):.3f}"
+                f"{reference}"
             )
         voltage = snapshot["voltage"]
         if voltage is not None:
             self.read_voltage_labels[ax].setText(
-                f"{float(voltage):.3f}"
+                f"{voltage}"
             )
 
         enabled = snapshot["enabled"]
