@@ -61,7 +61,6 @@ class Fake_NanoPositionner:
         self.control = control_nano()
         self.status = status_nano(self.move, self.control)
 
-        # Keep references in status in sync with this device.
         self.status.status_flags = {
             0: {
                 "connected": True,
@@ -93,6 +92,7 @@ class Fake_NanoPositionner:
         }
 
     def wait_until_stable(self, axis):
+        return 0
         timeout = 10
         start = time.time()
 
@@ -121,6 +121,7 @@ class move_nano:
 
     def setControlTargetPosition(self, axis, pos):
         pos = int(pos)
+        print(f"[FAKE] setControlTargetPosition({axis}, {pos})")
 
         with self.lock:
             self.target[axis] = pos
@@ -132,6 +133,7 @@ class move_nano:
         return pos
 
     def setTargetPosition(self, axis, pos):
+        print(f"[FAKE] setTargetPosition({axis}, {pos})")
         return self.setControlTargetPosition(axis, pos)
 
     def getPosition(self, axis):
@@ -165,6 +167,7 @@ class control_nano:
             return int(self.reference[axis] * 1000)
         
     def setControlOutput(self, axis, enabled):
+        print(f"[FAKE] setControlOutput({axis}, {enabled})")
         with self.lock:
             self.output[axis] = bool(enabled)
         return True
@@ -174,6 +177,7 @@ class control_nano:
             return bool(self.output[axis])
 
     def setControlMove(self, axis, enabled):
+        print(f"[FAKE] setControlMove({axis}, {enabled})")  
         with self.lock:
             self.move[axis] = bool(enabled)
         return True
@@ -181,7 +185,8 @@ class control_nano:
     def getControlMove(self, axis):
         with self.lock:
             return bool(self.move[axis])
-    def setAmplitude(self, axis, value):
+    def setControlAmplitude(self, axis, value):
+        print(f"[FAKE] setAmplitude({axis}, {value})")  
         with self.lock:
             self.amplitude[axis] = float(value)
         return self.amplitude[axis]
@@ -190,7 +195,8 @@ class control_nano:
         with self.lock:
             return self.amplitude[axis]
 
-    def setFrequency(self, axis, value):
+    def setControlFrequency(self, axis, value):
+        print(f"[FAKE] setFrequency({axis}, {value})")
         with self.lock:
             self.frequency[axis] = float(value)
         return self.frequency[axis]
@@ -200,6 +206,7 @@ class control_nano:
             return self.frequency[axis]
 
     def setTargetRange(self, axis, value):
+        print(f"[FAKE] setTargetRange({axis}, {value})")    
         with self.lock:
             self.target_range[axis] = float(value)
         return self.target_range[axis]
@@ -213,6 +220,7 @@ class control_nano:
             return self.read_voltage[axis]
         
     def setControlReferenceAutoUpdate(self, axis, enabled):
+        print(f"[FAKE] setControlReferenceAutoUpdate({axis}, {enabled})")
         with self.lock:
             self.reference_auto_update[axis] = bool(enabled)
         return True
