@@ -1601,8 +1601,7 @@ class UI_NanoPos(DraggableFrame):
 
                 try:
                     value = method(axis)
-
-                    # A few wrappers support no-axis calls.
+                    print(f"Axis {axis} method {owner_name}.{name} returned: {value}")
                     if isinstance(value, dict) and "code" in value:
                         try:
                             value = method()
@@ -1691,6 +1690,7 @@ class UI_NanoPos(DraggableFrame):
         }
 
     def _apply_axis_snapshot(self, ax, snapshot, update_status=True):
+        print(f"Axis {ax} snapshot: {snapshot}")
         position = snapshot["position"]
         if position is not None:
             self.cont_labels[ax].setText(
@@ -1734,7 +1734,6 @@ class UI_NanoPos(DraggableFrame):
             self.reference_labels[ax].setText(
                 f"{float(reference):.3f}"
             )
-        print(f"Axis {ax} snapshot: {snapshot}")
         voltage = snapshot["voltage"]
         if voltage is not None:
             self.read_voltage_labels[ax].setText(
