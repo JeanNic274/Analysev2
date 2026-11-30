@@ -1263,6 +1263,8 @@ class UI_NanoPos(DraggableFrame):
             update_reference = QCheckBox("Upd. Ref.")
             grid.addWidget(update_reference, 6, 1)
             
+            read.toggled.connect(lambda checked, axis=ax : self.on_continuous_toggled(checked, axis))
+            
             enable.toggled.connect(lambda checked, axis=ax : self.set_param(axis,"enable",value=checked))
 
             ctrl_loop.toggled.connect(lambda checked, axis=ax : self.set_param(axis,"control_loop",value=checked))
@@ -1440,11 +1442,11 @@ class UI_NanoPos(DraggableFrame):
         self._param_worker[axis] = None
         
 
-    def on_continuous_toggled(self, checked, axe):
+    def on_continuous_toggled(self, checked, axis):
         if checked:
-            self._start_continuous_read(axe)
+            self._start_continuous_read(axis)
         else:
-            self._stop_continuous_read(axe)
+            self._stop_continuous_read(axis)
 
     def _open_move_panel(self):
         if not self.main.move_panel_is_open:
