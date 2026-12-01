@@ -1667,7 +1667,6 @@ class UI_NanoPos(DraggableFrame):
     def _clear_cont_refs(self, ax):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
-
     def _read_axis_status(self, axes=None, parameters=None):
         amc = self.main.device_manager.devices.get(
             "nanopositionner",
@@ -1679,59 +1678,65 @@ class UI_NanoPos(DraggableFrame):
         if axes is None:
             axes = [0, 1, 2]
 
-        if parameters is None:
-            parameters = {
-                "connected",
-                "enabled",
-                "moving",
-                "in_target_range",
-                "eot_forward",
-                "eot_backward",
-            }
+        status_owner = getattr(amc, "status", None)
+        method = getattr(
+            status_owner,
+            "getFullCombinedStatus",
+            None,
+        )
 
-        parameter_methods = {
-            "connected":        ("status","getStatusConnected",),
-            "enabled":          ("control","getControlOutput",),
-            "moving":           ("status","getStatusMoving",),
-            "in_target_range":  ("status","getStatusTargetRange",),
-            "eot_forward":      ("status","getStatusEotFwd",),
-            "eot_backward":     ("status","getStatusEotBkwd",)
-        }
+        if not callable(method):
+            return None
 
         result = {}
 
         for axis in axes:
-            flags = {}
+            try:
+                status_text = str(
+                    self._rpc_value(method(axis))
+                ).lower()
 
-            for parameter in parameters:
-                owner_name, method_name = parameter_methods.get(
-                    parameter,
-                    (None, None),
+                connected = "positioner not connected" not in status_text
+                enabled = "output not enabled" not in status_text
+                moving = "moving" in status_text
+                in_target_range = "in target range" in status_text
+                eot_forward = "forward limit reached" in status_text
+                eot_backward = "backward limit reached" in status_text
+                grounded = "grounded" in status_text
+
+                flags = {
+                    "connected": connected,
+                    "enabled": enabled,
+                    "moving": moving,
+                    "in_target_range": in_target_range,
+                    "eot_forward": eot_forward,
+                    "eot_backward": eot_backward,
+                    "grounded": grounded,
+                }
+
+                # Preserve support for parameter filtering.
+                if parameters is not None:
+                    flags = {
+                        name: value
+                        for name, value in flags.items()
+                        if name in parameters
+                    }
+
+                result[axis] = flags
+
+            except Exception as exc:
+                print(
+                    f"Axis {axis} combined status failed: {exc}"
                 )
-
-                if owner_name is None:
-                    flags[parameter] = False
-                    continue
-
-                owner = getattr(amc, owner_name, None)
-                method = getattr(owner, method_name, None)
-
-                if not callable(method):
-                    flags[parameter] = False
-                    continue
-
-                try:
-                    flags[parameter] = bool(
-                        self._rpc_value(method(axis))
-                    )
-                except Exception as exc:
-                    print(
-                        f"Axis {axis} status {parameter} "
-                        f"failed: {exc}"
-                    )
-                    flags[parameter] = False
-
-            result[axis] = flags
+                result[axis] = {
+                    "connected": False,
+                    "enabled": False,
+                    "moving": False,
+                    "in_target_range": False,
+                    "eot_forward": False,
+                    "eot_backward": False,
+                    "grounded": False,
+                }
 
         return result
     
