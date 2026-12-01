@@ -57,7 +57,7 @@ class DeviceManager:
             return Fake_spectrometer()
 
         if name == "MH150":
-            if self.meas_mode == "fake":
+            if self.meas_mode == "fake" or self.meas_mode == "exp":
                 from Python.app.Measurements.detection import Handler_MH150
                 from Python.app.Measurements.Fake_instruments import Fake_MH150
                 return Handler_MH150(Fake_MH150())
@@ -72,7 +72,7 @@ class DeviceManager:
             return sn.device
 
         if name == "laser":
-            if self.meas_mode == "fake":
+            if self.meas_mode == "fake" or self.meas_mode == "exp":
                 from Python.app.Measurements.Fake_instruments import Fake_laser
                 return Fake_laser()
 
@@ -98,11 +98,11 @@ class DeviceManager:
             return Fake_ESP300()
         
         if name == "DAQ":
-            if self.meas_mode == "fake":
+            if self.meas_mode == "fake" or self.meas_mode == "exp":
                 return None  # No fake DAQ implemented
 
         if name == "Andor Spectro":
-            if self.meas_mode == "fake":
+            if self.meas_mode == "fake" or self.meas_mode == "exp":
                 from Python.app.Measurements.Fake_instruments import Fake_spectrometer
                 return Fake_spectrometer()
 
