@@ -1432,7 +1432,6 @@ class UI_NanoPos(DraggableFrame):
         def execute():
             control = getattr(device, "control", None)
             move = getattr(device, "move", None)
-
             boolean_parameters = {
                 "enable": (
                     control,
@@ -1471,11 +1470,10 @@ class UI_NanoPos(DraggableFrame):
 
             if parameter == "target":
                 position_nm = int(round(float(value) * 1000))
-                if not control.getControlOutput(axis):
-                    raise RuntimeError(
-                        f"Cannot set target position for axis {axis} "
-                        "because it is not enabled."
-                    )
+                enabled = control.getControlMove(axis)
+                if not enabled:
+                    print(f"Axis {axis} control loop is disabled.")
+                    return
                 move.setControlTargetPosition(
                     axis,
                     position_nm,
