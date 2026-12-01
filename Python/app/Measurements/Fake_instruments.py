@@ -59,7 +59,7 @@ class Fake_ESP300():
 class Fake_NanoPositionner:
     def __init__(self):
         self.move = move_nano()
-        self.control = control_nano()
+        self.control = control_nano(self)
         self.status = status_nano(self.move, self.control)
         self.status.status_flags = {
             0: {
@@ -128,9 +128,6 @@ class move_nano:
 
         with self.lock:
             self.target[axis] = pos
-
-            # Simulate immediate movement.
-            # Increase this if movement should be visually animated.
             self.pos[axis] = pos
 
         return pos
@@ -152,7 +149,8 @@ class move_nano:
 
 
 class control_nano:    
-    def __init__(self):
+    def __init__(self,parent=None):
+        self.parent = parent
         self.output = [True, True, True]
         self.move = [False, False, False]
 
@@ -227,6 +225,11 @@ class control_nano:
         with self.lock:
             self.reference_auto_update[axis] = bool(enabled)
         return True
+    
+    def getPositionsAndVoltages(self):
+        with self.lock:
+            return [self.parent.move.getPosition(0), self.parent.move.getPosition(1), self.parent.move.getPosition(2), self.read_voltage[0], self.read_voltage[1], self.read_voltage[2]]
+            
         
 
 class status_nano:
