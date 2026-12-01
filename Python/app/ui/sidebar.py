@@ -1594,8 +1594,11 @@ class UI_NanoPos(DraggableFrame):
             return
 
         thread = self._cont_thread.get(ax)
-        if thread is not None and thread.isRunning():
-            return
+        try:
+            if thread is not None and thread.isRunning():
+                return
+        except RuntimeError:
+            pass
 
         def measure_fn():
             snapshot = self._read_axis_snapshot(
