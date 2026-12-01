@@ -1647,24 +1647,12 @@ class UI_NanoPos(DraggableFrame):
             return result
 
         self._cont_thread["all"] = QThread()
-        self._cont_worker["all"] = ContinuousReadWorker(
-            measure_fn,
-            interval_ms=200,
-        )
-        self._cont_worker["all"].moveToThread(
-            self._cont_thread["all"]
-        )
+        self._cont_worker["all"] = ContinuousReadWorker(measure_fn,interval_ms=200,)
+        self._cont_worker["all"].moveToThread(self._cont_thread["all"])
 
-        # Add a handler that applies each axis snapshot
-        self._cont_thread["all"].started.connect(
-            self._cont_worker["all"].run
-        )
-        self._cont_worker["all"].reading.connect(
-            self._on_continuous_batch_reading
-        )
-        self._cont_worker["all"].finished.connect(
-            self._cont_thread["all"].quit
-        )
+        self._cont_thread["all"].started.connect(self._cont_worker["all"].run)
+        self._cont_worker["all"].reading.connect(self._on_continuous_batch_reading)
+        self._cont_worker["all"].finished.connect(self._cont_thread["all"].quit)
         self._cont_thread["all"].start()
 
 
