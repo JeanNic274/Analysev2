@@ -143,6 +143,7 @@ class DeviceManager:
             self.connect_device(name)
     def disconnect_all_devices(self):
         for name in self.implemented_devices:
+            temp_msg(f"Disconnecting {name}...")
             self.disconnect_device(name)
 
 
