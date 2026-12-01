@@ -1,4 +1,5 @@
 
+from fileinput import close
 import time
 import numpy as np
 import sys
@@ -60,7 +61,6 @@ class Fake_NanoPositionner:
         self.move = move_nano()
         self.control = control_nano()
         self.status = status_nano(self.move, self.control)
-
         self.status.status_flags = {
             0: {
                 "connected": True,
@@ -90,6 +90,9 @@ class Fake_NanoPositionner:
                 "grounded": False,
             },
         }
+    def close(self):
+        print("[FAKE] Closing Fake_NanoPositionner")
+        return True
 
     def wait_until_stable(self, axis):
         return 0

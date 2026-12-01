@@ -31,7 +31,7 @@ import matplotlib
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget
 from PySide6.QtGui import QGuiApplication, Qt
-from PySide6.QtCore import QSettings, QObject, Signal
+from PySide6.QtCore import QSettings, QObject, QTimer, Signal
 sys.stdout.write('\r\033[K\033[F\033[K')
 print(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------')
 
@@ -69,15 +69,18 @@ try: from snAPI.Main import *
 except ImportError as e: print(e)
 
 from Python.app.ui.graphs import SpectrometerGraph
-
+from Python.app.Measurements.devices import DeviceManager
 t=time.time()
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Opening application.")
         self.meas_mode = 'fake'  # 'fake' or 'exp'
         self.setWindowTitle("PL ViewerV2")
+        
+        self._scipy_lock = threading.Lock()
         
         self.settings = QSettings(str(Path('data','settings','AppConfig.ini')),QSettings.IniFormat)
         
@@ -89,6 +92,13 @@ class MainWindow(QMainWindow):
         self.selected_files = {}
         self.datasets = {}
         self.fit_results = {}
+
+        self.device_manager = DeviceManager(
+            meas_mode=self.meas_mode,
+            status_callback=lambda message: self.statusBar().showMessage(
+                f"[{datetime.now().strftime('%H:%M:%S')}] {message}"
+            ),
+        )
 
         self.measurement_mode_on = False
         # Device graphs
@@ -134,6 +144,7 @@ class MainWindow(QMainWindow):
         # self.layout.setSizes([150, 800,100])  # default pixel widths, sidebar, plot area, toolbar
         self.main_layout.addWidget(self.layout)
         self._restore_geometry()
+        QTimer.singleShot(500, self.ensure_scipy_loaded)
 
     def _restore_geometry(self):
         geometry = self.settings.value("main_window/windowGeometry",None)
@@ -164,8 +175,29 @@ class MainWindow(QMainWindow):
         self.settings.setValue("session_count", count)
         return count
     
+    def ensure_scipy_loaded(self):
+        self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Loading SciPy.")
+        with self._scipy_lock:
+
+            import scipy
+            import scipy.optimize
+            import scipy.signal
+            import scipy.interpolate
+            from lmfit import Model, Parameters, models
+            self._scipy_modules = {
+                "scipy": scipy,
+                "optimize": scipy.optimize,
+                "signal": scipy.signal,
+                "interpolate": scipy.interpolate,
+            }
+            self._scipy_loaded = True
+            self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Scipy loaded successfully.")
+
+            return self._scipy_modules
+    
     def closeEvent(self, event):
         print(f'Closing Python.app. Runtime: {time.time()-t:.3f} s')
+        self.device_manager.disconnect_all_devices()
         self.settings.setValue("main_window/windowGeometry", self.saveGeometry())
         self.settings.setValue("main_window/splitterSizes", self.layout.saveState())
         self.settings.sync()
@@ -183,59 +215,17 @@ class MainWindow(QMainWindow):
             
             self.sidebar.setCurrentIndex(1) 
             
-        # ----- Spectrometer 
-        # if self.graph_spectrometer is None:
-        #     self.graph_spectrometer = SpectrometerGraph(self)
-        #     self.graph_spectrometer.show()
+        # self.device_spectrometer = self.device_manager.connect_device("spectrometer")
+        # self.device_MH150 = self.device_manager.connect_device("MH150")
+        # self.device_laser = self.device_manager.connect_device("laser")
+        # self.device_nanopositionner = self.device_manager.connect_device(
+        #     "nanopositionner"
+        # )
+        # self.device_ESP300 = self.device_manager.connect_device("ESP300")
+        self.device_manager.connect_all_devices()
         
-        if self.device_spectrometer == None:
-            #if self.meas_mode =='fake':
-            self.device_spectrometer = Fake_spectrometer()
-            
-        # ----- MultiHarp
-        if self.device_MH150 == None:
-            if self.meas_mode =='fake':
-                self.device_MH150 = Handler_MH150(Fake_MH150())
-            elif self.meas_mode == 'exp':
-                try:
-                    sn=snAPI()
-                    sn.getDevice()
-                    # sn.closeDevice()
-                    # time.sleep(0.5)
-                    # sn.getDevice()
-                    sn.initDevice(MeasMode.T2)
-                    sn.loadIniConfig(r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini")
-                    self.device_MH150 = sn.device
-                except Exception as e:
-                    print(e)
-                    
-                    
-        # ----- Laser
-        if self.device_laser == None:
-            if self.meas_mode =='fake':
-                self.device_laser = Fake_laser()
-            elif self.meas_mode == 'exp':
-                try:
-                    self.device_laser = instruments.picoQuant.PicoQuant_Taiko_PDL_M1()
-                except Exception as e:
-                    print(e)
-            
-        # ----- Fake_NanoPositionner
-        if self.device_nanopositionner == None:
-            try:
-                if self.meas_mode =='fake':
-                    self.device_nanopositionner = Fake_NanoPositionner()
-                elif self.meas_mode == 'exp':
-                    amc_address = "amc100num-a01-0248.local"
-                    self.device_nanopositionner = AMC.Device(amc_address)
-                    self.device_nanopositionner.connect()
-                self.sidebar_measure.UI_NanoPos.refresh_initial_values()
-            except Exception as e:
-                print(e)
-            
-        # ----- Fake_ESP300
-        if self.device_ESP300 == None:
-            self.device_ESP300 = Fake_ESP300()
+        if self.device_manager.devices.get("nanopositionner") is not None:
+            self.sidebar_measure.UI_NanoPos.refresh_initial_values()
 
 
 

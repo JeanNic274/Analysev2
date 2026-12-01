@@ -6,8 +6,8 @@ def temp_msg(msg):
 
 temp_msg('importing numpy')
 import numpy as np
-temp_msg('importing scipy')
-from scipy.interpolate import interp1d
+# temp_msg('importing scipy')
+# from scipy.interpolate import interp1d
 
 
 def normalize_lines(lines, lines_fit, datasets, xlim=None, xaxis='nm', yaxis='count', toggle=1):
@@ -191,7 +191,7 @@ def set_ax_lim(ax,lim,x=False,y=False):
             
 def merge_spectra(dfs,axis=('count', 'count_cor'),x_axis='nm',step=0.05):
     dfs = list(dfs)
-
+    from scipy.interpolate import interp1d
     if not dfs:
         return None
 

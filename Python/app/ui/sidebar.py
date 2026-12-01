@@ -862,24 +862,28 @@ class UI_Scan(DraggableFrame):
         device = None
         save_points = False
         if self.qbox_scan_det.currentText() == "MH150":
-            device = self.main.device_MH150
+            device = self.main.device_manager.devices.get("MH150", None)
             value_idx, slice_idx = -1, slice(3)
             if len(axes)==1:
                 value_idx, slice_idx = slice(-3,None), slice(3)
             meas_names = ['MH150.Counts Ch1(ph)','	MH150.Counts Ch2(ph)','	MH150.Counts Sum(ph)']
         elif self.qbox_scan_det.currentText() == "DAQ":
-            device = self.main.device_DAQ
+            device = self.main.device_manager.devices.get("DAQ", None)
             value_idx, slice_idx = -1, slice(3)
             if len(axes)==1:
                 value_idx, slice_idx = slice(-3,None), slice(3)
             meas_names = ['DAQ6363.Counts Ch1(Cnt)','DAQ6363.Counts Ch2(Cnt)','DAQ6363.Counts Sum(Cnt)']
         elif self.qbox_scan_det.currentText() == "Spec":
-            device = self.main.device_spectrometer
+            device = self.main.device_manager.devices.get("Andor Spectro", None)
             value_idx, slice_idx = 0, slice(-1)
             save_points = self.main.sidebar_measure.UI_AndorCamera.btn_save.isChecked()
             meas_names = ['IdusCam.Max Val(Cnt)','IdusCam.Max Wl(nm)','IdusCam.Integral(Cnt)']
+        scan_device = self.main.device_manager.devices.get("nanopositionner", None)
         
-        self.main.scanner = Scanner(axes,[self.qbox_scan_det.currentText(),device], device = self.main.device_nanopositionner)
+        if scan_device is None or device is None: 
+            raise ValueError(f"No nanopositionner or measurement device found. {scan_device}, {device}")
+        
+        self.main.scanner = Scanner(axes,[self.qbox_scan_det.currentText(),device], device = scan_device)
         
         move_fns = self.main.scanner.move_fns()
         measure_fn = self.main.scanner.meas_fns()
@@ -1097,6 +1101,8 @@ class UI_NanoPos(DraggableFrame):
         self.amplitude_labels = {}
         self.frequency_labels = {}
         self.amplitude_inputs = {}
+        self.bkw_lim_labels = {}
+        self.fwd_lim_labels = {}
         self.frequency_inputs = {}
         
         self._cont_thread = {}
@@ -1117,9 +1123,35 @@ class UI_NanoPos(DraggableFrame):
         header.addWidget(QLabel("Position"))
         header.addStretch()
 
+        
         btn_move_pan = QPushButton("MovePan")
         btn_move_pan.clicked.connect(self._open_move_panel)
         header.addWidget(btn_move_pan)
+        
+        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setToolTip("Connect/Disconnect axis")
+        self.btn_connect.setStyleSheet("""
+            QCheckBox, QCheckBox:disabled {
+                color: white;
+            }
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: #2E5D35;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #00C853;
+                background-color: #00C853;
+            }
+        """)
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        header.addStretch()
+        header.addWidget(self.btn_connect)
+        
         self.layout.addLayout(header)
 
 
@@ -1142,8 +1174,6 @@ class UI_NanoPos(DraggableFrame):
             grid.setColumnStretch(1, 1)
             grid.setColumnStretch(2, 1)
             grid.setColumnStretch(3, 1)
-            grid.setColumnStretch(4, 1)
-            grid.setColumnStretch(5, 1)
 
             title = QLabel(f"{name} Axis")
             title.setStyleSheet("font-size: 12pt; font-weight: bold")
@@ -1167,10 +1197,12 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(ctrl_loop, 0, 2)
 
 
+
+
             moving = QLabel("Moving")
             moving.setStyleSheet("color: gray")
             self.moving_labels[ax] = moving
-            grid.addWidget(moving, 0, 3)
+            grid.addWidget(moving, 6, 3)
 
             grid.addWidget(QLabel("Target(µm)"), 2, 0)
             grid.addWidget(QLabel("Tgt. Rng.(nm)"), 2, 1)
@@ -1220,13 +1252,59 @@ class UI_NanoPos(DraggableFrame):
 
             frequency = RevertableLineEdit()
             frequency.setText("-")
-            frequency.setFixedWidth(80)
             grid.addWidget(frequency, 3, 3)
             self.frequency_inputs[ax] = frequency
 
             grid.addWidget(QLabel("Act. Pos(µm)"), 4, 0)
             grid.addWidget(QLabel("Ref Pos(µm)"), 4, 1)
             grid.addWidget(QLabel("Read Volt.(mV)"), 4, 2)
+            
+
+            fw_limit = QCheckBox("FWD lim")
+            fw_limit.setEnabled(False)
+            fw_limit.setToolTip("Axis forward limit reached")
+            fw_limit.setStyleSheet("""
+                QCheckBox, QCheckBox:disabled {
+                    color: white;
+                }
+                QCheckBox::indicator {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    border: 1px solid #777777;
+                    background-color: #2E5D35;
+                }
+
+                QCheckBox::indicator:checked {
+                    border: 1px solid #00C853;
+                    background-color: #00C853;
+                }
+            """)
+            self.fwd_lim_labels[ax] = fw_limit
+            grid.addWidget(fw_limit, 4, 3)
+            
+            bw_limit = QCheckBox("BKD lim")
+            bw_limit.setEnabled(False)
+            bw_limit.setToolTip("Axis backward limit reached")
+            bw_limit.setStyleSheet("""
+                QCheckBox, QCheckBox:disabled {
+                    color: white;
+                }
+                QCheckBox::indicator {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    border: 1px solid #777777;
+                    background-color: #2E5D35;
+                }
+
+                QCheckBox::indicator:checked {
+                    border: 1px solid #00C853;
+                    background-color: #00C853;
+                }
+            """)
+            self.bkw_lim_labels[ax] = bw_limit
+            grid.addWidget(bw_limit, 5, 3)
 
             actual = QLabel("-")
             actual.setFixedWidth(85)
@@ -1249,10 +1327,29 @@ class UI_NanoPos(DraggableFrame):
             self.read_voltage_labels[ax] = read_voltage
             grid.addWidget(read_voltage, 5, 2)
 
-            valid = QCheckBox('Valid')
+            
+            
+            valid = QCheckBox()
+            valid.setFixedSize(22, 22)
             valid.setEnabled(False)
+            valid.setToolTip("Axis reference position valid")
+            valid.setStyleSheet("""
+                QCheckBox::indicator {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    border: 1px solid #777777;
+                    background-color: #2E5D35;
+                }
+
+                QCheckBox::indicator:checked {
+                    border: 1px solid #00C853;
+                    background-color: #00C853;
+                }
+            """)
+
             self.valid_checks[ax] = valid
-            grid.addWidget(valid, 6, 3)
+            grid.addWidget(valid, 5, 1, alignment=Qt.AlignRight | Qt.AlignVCenter)
 
             amplitude_label = QLabel("-")
             frequency_label = QLabel("-")
@@ -1284,17 +1381,44 @@ class UI_NanoPos(DraggableFrame):
             
         self.update_status()
         
-    def set_param(self, axis, parameter, value=None, text=None):
-        device = getattr(
+        
+    def connect_toggle(self, checked):
+        device_manager = getattr(
             self.main,
-            "device_nanopositionner",
+            "device_manager",
             None,
         )
+        try:
+            if checked:
+                device_manager.connect_device("nanopositionner")
+                self.refresh_initial_values()
+            else:
+                for axis in tuple(self.toggles_btns):
+                    toggle = self.toggles_btns[axis]
+                    toggle.blockSignals(True)
+                    toggle.setChecked(False)
+                    toggle.blockSignals(False)
+                    self._stop_continuous_read(axis)
+                device_manager.disconnect_device("nanopositionner")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "NanoPositioner error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+            return
+
+        
+    def set_param(self, axis, parameter, value=None, text=None):
+        device = self.main.device_manager.devices.get("nanopositionner", None)
 
         if device is None:
             QMessageBox.critical(
                 self,
-                "NanoPositioner error",
+                "NanoPositioner set_param error",
                 "NanoPositioner is not connected.",
             )
             return
@@ -1460,20 +1584,42 @@ class UI_NanoPos(DraggableFrame):
                 pass
 
     def _start_continuous_read(self, ax):
-        device = self.main.device_nanopositionner
+        device = self.main.device_manager.devices.get(
+            "nanopositionner",
+            None,
+        )
         if device is None:
             return
+
         thread = self._cont_thread.get(ax)
         if thread is not None and thread.isRunning():
             return
 
         def measure_fn():
-            snapshot = self._read_axis_snapshot(ax)
-            status = self._read_axis_status([ax])
+            snapshot = self._read_axis_snapshot(
+                ax,
+                parameters={
+                    "position",
+                    "voltage",
+                    "enabled",
+                    "control_loop",
+                },
+            )
+            status = self._read_axis_status(
+                axes=[ax],
+                parameters={
+                    "connected",
+                    "enabled",
+                    "moving",
+                    "in_target_range",
+                    "eot_forward",
+                    "eot_backward",
+                },
+            )
             return snapshot, status
 
         self._cont_thread[ax] = QThread()
-        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=500)
+        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=100)
         self._cont_worker[ax].moveToThread(self._cont_thread[ax])
 
         self._cont_thread[ax].started.connect(self._cont_worker[ax].run)
@@ -1517,42 +1663,73 @@ class UI_NanoPos(DraggableFrame):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
 
-    def _read_axis_status(self, axes=None):
-        amc = self.main.device_nanopositionner
+    def _read_axis_status(self, axes=None, parameters=None):
+        amc = self.main.device_manager.devices.get(
+            "nanopositionner",
+            None,
+        )
         if amc is None:
             return None
 
         if axes is None:
             axes = [0, 1, 2]
 
-        axis_flags = {}
+        if parameters is None:
+            parameters = {
+                "connected",
+                "enabled",
+                "moving",
+                "in_target_range",
+                "eot_forward",
+                "eot_backward",
+            }
 
-        for axis in axes:
-            axis_flags[axis] = [
-                bool(amc.status.getStatusConnected(axis)),
-                bool(amc.control.getControlOutput(axis)),
-                bool(amc.status.getStatusMoving(axis)),
-                bool(amc.status.getStatusTargetRange(axis)),
-                bool(amc.status.getStatusEotFwd(axis)),
-                bool(amc.status.getStatusEotBkwd(axis)),
-                False,
-            ]
-
-        names = (
-            "connected",
-            "enabled",
-            "moving",
-            "in_target_range",
-            "eot_forward",
-            "eot_backward",
-            "grounded",
-        )
-
-        return {
-            axis: dict(zip(names, values))
-            for axis, values in axis_flags.items()
+        parameter_methods = {
+            "connected":        ("status","getStatusConnected",),
+            "enabled":          ("control","getControlOutput",),
+            "moving":           ("status","getStatusMoving",),
+            "in_target_range":  ("status","getStatusTargetRange",),
+            "eot_forward":      ("status","getStatusEotFwd",),
+            "eot_backward":     ("status","getStatusEotBkwd",)
         }
 
+        result = {}
+
+        for axis in axes:
+            flags = {}
+
+            for parameter in parameters:
+                owner_name, method_name = parameter_methods.get(
+                    parameter,
+                    (None, None),
+                )
+
+                if owner_name is None:
+                    flags[parameter] = False
+                    continue
+
+                owner = getattr(amc, owner_name, None)
+                method = getattr(owner, method_name, None)
+
+                if not callable(method):
+                    flags[parameter] = False
+                    continue
+
+                try:
+                    flags[parameter] = bool(
+                        self._rpc_value(method(axis))
+                    )
+                except Exception as exc:
+                    print(
+                        f"Axis {axis} status {parameter} "
+                        f"failed: {exc}"
+                    )
+                    flags[parameter] = False
+
+            result[axis] = flags
+
+        return result
+    
     def update_status(self, status=None,axes=None):
         if status is None:
             try:
@@ -1576,7 +1753,7 @@ class UI_NanoPos(DraggableFrame):
                 label.setText("Moving")
                 label.setStyleSheet("color: orange")
             elif flags["in_target_range"]:
-                label.setText("Con./In Range")
+                label.setText("In Range")
                 label.setStyleSheet("color: green")
             else:
                 label.setText("Connected")
@@ -1608,14 +1785,16 @@ class UI_NanoPos(DraggableFrame):
                 )
                 
             if flags["eot_forward"]:
-                print(f"Axis {axis}: forward end of travel reached")
+                self.fwd_lim_labels[axis].setChecked(True)
+                self.fwd_lim_labels[axis].setToolTip("Forward end of travel reached")
 
             if flags["eot_backward"]:
-                print(f"Axis {axis}: backward end of travel reached")
+                self.bkw_lim_labels[axis].setChecked(True)
+                self.bkw_lim_labels[axis].setToolTip("Backward end of travel reached")
 
     def _set_axis_enabled(self, axis, enabled):
         try:
-            device = self.main.device_nanopositionner
+            device = self.main.device_manager.devices.get("nanopositionner", None)
             device.control.setControlOutput(axis, enabled)
             self.update_status(axes=[axis])
         except Exception as exc:
@@ -1627,7 +1806,7 @@ class UI_NanoPos(DraggableFrame):
 
     def _set_control_loop(self, axis, enabled):
         try:
-            device = self.main.device_nanopositionner
+            device = self.main.device_manager.devices.get("nanopositionner", None)
             device.control.setControlMove(axis, enabled)
             self.update_status(axes=[axis])
         except Exception as exc:
@@ -1651,7 +1830,7 @@ class UI_NanoPos(DraggableFrame):
 
     def _try_axis_methods(self, owner_name, name, axis):
         owner = getattr(
-            self.main.device_nanopositionner,
+            self.main.device_manager.devices.get("nanopositionner", None),
             owner_name,
             None,
         )
@@ -1678,154 +1857,147 @@ class UI_NanoPos(DraggableFrame):
         return None
 
     def refresh_initial_values(self):
-        device = getattr(self.main, "device_nanopositionner", None)
+        device = self.main.device_manager.devices.get("nanopositionner", None)
         if device is None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(False)
+            self.btn_connect.blockSignals(False)
             return
 
+        self.btn_connect.blockSignals(True)
+        self.btn_connect.setChecked(True)
+        self.btn_connect.blockSignals(False)
+        
         for axis in (0, 1, 2):
             snapshot = self._read_axis_snapshot(axis)
             self._apply_axis_snapshot(axis, snapshot)
 
         self.update_status()
+    def _read_axis_snapshot(self, ax, parameters=None):
+        if parameters is None:
+            parameters = {
+                "position",
+                "target",
+                "target_range",
+                "amplitude",
+                "frequency",
+                "reference",
+                "voltage",
+                "enabled",
+                "control_loop",
+                "is_referenced",
+            }
 
-    def _read_axis_snapshot(self, ax):
-        position = self._try_axis_methods(
-            ("move"),
-            ("getPosition"),
-            ax,
-        )
-        target = self._try_axis_methods(
-            ("move"),
-            ("getControlTargetPosition"),
-            ax,
-        )
-        target_range = self._try_axis_methods(
-            ("control"),
-            ("getControlTargetRange"),
-            ax,
-        )
-        amplitude = self._try_axis_methods(
-            ("control"),
-            ("getControlAmplitude"),
-            ax,
-        )
-        frequency = self._try_axis_methods(
-            ("control"),
-            ("getControlFrequency"),
-            ax,
-        )
-        reference = self._try_axis_methods(
-            ("control"),
-            ("getReferencePosition"),
-            ax,
-        )
-        voltage = self._try_axis_methods(
-            ("control"),
-            ("getCurrentOutputVoltage"),
-            ax,
-        )
-        enabled = self._try_axis_methods(
-            ("control"),
-            ("getControlOutput"),
-            ax,
-        )
-        control_loop = self._try_axis_methods(
-            ("control"),
-            ("getControlMove"),
-            ax,
-        )
-        is_referenced = self._try_axis_methods(
-            ("status"),
-            ("getStatusReference"),
-            ax,
-        )
-        
-        return {
-            "position":         int(position)/1000 if position is not None else None,
-            "target":           int(target)/1000 if target is not None else None,
-            "target_range":     int(target_range) if target_range is not None else None,
-            "amplitude":        int(amplitude)/1000 if amplitude is not None else None,
-            "frequency":        int(frequency)/1000 if frequency is not None else None,
-            "reference":        int(reference)/1000 if reference is not None else None,
-            "voltage":          int(voltage)/1000 if voltage is not None else None,
-            "enabled":          enabled,
-            "control_loop":     control_loop,
-            "is_referenced":    is_referenced,
+        snapshot = {}
+
+        parameter_methods = {
+            "position": ("move", "getPosition"),
+            "target": ("move", "getControlTargetPosition"),
+            "target_range": ("control", "getControlTargetRange"),
+            "amplitude": ("control", "getControlAmplitude"),
+            "frequency": ("control", "getControlFrequency"),
+            "reference": ("control", "getReferencePosition"),
+            "voltage": ("control", "getCurrentOutputVoltage"),
+            "enabled": ("control", "getControlOutput"),
+            "control_loop": ("control", "getControlMove"),
+            "is_referenced": ("status", "getStatusReference"),
         }
 
-    def _apply_axis_snapshot(self, ax, snapshot, update_status=True):
-        position = snapshot["position"]
+        for parameter in parameters:
+            owner_name, method_name = parameter_methods[parameter]
+            snapshot[parameter] = self._try_axis_methods(
+                owner_name,
+                method_name,
+                ax,
+            )
+        return snapshot
+    
+    def _apply_axis_snapshot(
+        self,
+        ax,
+        snapshot,
+        update_status=True,
+    ):
+        position = snapshot.get("position")
         if position is not None:
+            position_um = int(position) / 1000
             self.cont_labels[ax].setText(
-                f"{float(position):g}"
+                f"{float(position_um):g}"
             )
 
-        target = snapshot["target"]
+        target = snapshot.get("target")
         if target is not None:
+            target_um = int(target) / 1000
             self.target_inputs[ax].blockSignals(True)
             self.target_inputs[ax].setText(
-                f"{float(target):g}"
+                f"{float(target_um):g}"
             )
             self.target_inputs[ax].blockSignals(False)
 
-        target_range = snapshot["target_range"]
+        target_range = snapshot.get("target_range")
         if target_range is not None:
             self.rng_inputs[ax].blockSignals(True)
             self.rng_inputs[ax].setText(
-                f"{target_range}"
+                str(self._rpc_value(target_range))
             )
             self.rng_inputs[ax].blockSignals(False)
 
-        amplitude = snapshot["amplitude"]
+        amplitude = snapshot.get("amplitude")
         if amplitude is not None:
+            amplitude_v = int(amplitude) / 1000
             self.amplitude_inputs[ax].blockSignals(True)
             self.amplitude_inputs[ax].setText(
-                f"{float(amplitude):g}"
+                f"{float(amplitude_v):g}"
             )
             self.amplitude_inputs[ax].blockSignals(False)
 
-        frequency = snapshot["frequency"]
+        frequency = snapshot.get("frequency")
         if frequency is not None:
+            frequency_hz = int(frequency) / 1000
             self.frequency_inputs[ax].blockSignals(True)
             self.frequency_inputs[ax].setText(
-                f"{float(frequency):g}"
+                f"{float(frequency_hz):g}"
             )
             self.frequency_inputs[ax].blockSignals(False)
 
-        reference = snapshot["reference"]
+        reference = snapshot.get("reference")
         if reference is not None:
+            reference_um = int(reference) / 1000
             self.reference_labels[ax].setText(
-                f"{float(reference):g}"
-            )
-        voltage = snapshot["voltage"]
-        if voltage is not None:
-            self.read_voltage_labels[ax].setText(
-                f"{float(voltage):g}"
+                f"{float(reference_um):g}"
             )
 
-        enabled = snapshot["enabled"]
+        is_referenced = snapshot.get("is_referenced")
+        if is_referenced is not None:
+            valid = self.valid_checks[ax]
+            valid.blockSignals(True)
+            valid.setChecked(bool(is_referenced))
+            valid.blockSignals(False)
+
+        voltage = snapshot.get("voltage")
+        if voltage is not None:
+            voltage_mv = int(voltage) / 1000
+            self.read_voltage_labels[ax].setText(
+                f"{float(voltage_mv):g}"
+            )
+
+        enabled = snapshot.get("enabled")
         if enabled is not None:
             self.enable_checks[ax].blockSignals(True)
             self.enable_checks[ax].setChecked(bool(enabled))
             self.enable_checks[ax].blockSignals(False)
 
-        control_loop = snapshot["control_loop"]
+        control_loop = snapshot.get("control_loop")
         if control_loop is not None:
             self.ctrl_loop_checks[ax].blockSignals(True)
-            self.ctrl_loop_checks[ax].setChecked(bool(control_loop))
+            self.ctrl_loop_checks[ax].setChecked(
+                bool(control_loop)
+            )
             self.ctrl_loop_checks[ax].blockSignals(False)
-
-        is_referenced = snapshot["is_referenced"]
-        if is_referenced is not None:
-            self.valid_checks[ax].blockSignals(True)
-            self.valid_checks[ax].setChecked(bool(is_referenced))
-            self.valid_checks[ax].blockSignals(False)
 
         if update_status:
             self.update_status(axes=[ax])
-
-
-
+            
 class UI_FilterWheel(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)
