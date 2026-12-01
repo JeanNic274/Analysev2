@@ -1606,8 +1606,6 @@ class UI_NanoPos(DraggableFrame):
                 parameters={
                     "position",
                     "voltage",
-                    "enabled",
-                    "control_loop",
                 },
             )
             status = self._read_axis_status(
@@ -1624,7 +1622,7 @@ class UI_NanoPos(DraggableFrame):
             return snapshot, status
 
         self._cont_thread[ax] = QThread()
-        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=100)
+        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=200)
         self._cont_worker[ax].moveToThread(self._cont_thread[ax])
 
         self._cont_thread[ax].started.connect(self._cont_worker[ax].run)
@@ -1667,6 +1665,7 @@ class UI_NanoPos(DraggableFrame):
     def _clear_cont_refs(self, ax):
         self._cont_thread[ax] = None
         self._cont_worker[ax] = None
+        
     def _read_axis_status(self, axes=None, parameters=None):
         amc = self.main.device_manager.devices.get(
             "nanopositionner",
@@ -1739,6 +1738,43 @@ class UI_NanoPos(DraggableFrame):
                 }
 
         return result
+    
+    def _read_positions_and_voltages(self, ax):
+        amc = self.main.device_manager.devices.get(
+            "nanopositionner",
+            None,
+        )
+        if amc is None:
+            return None, None
+
+        control = getattr(amc, "control", None)
+        method = getattr(
+            control,
+            "getPositionsAndVoltages",
+            None,
+        )
+        if not callable(method):
+            return None, None
+
+        try:
+            values = self._rpc_value(method())
+
+            if not isinstance(values, (tuple, list)):
+                return None, None
+
+            if len(values) < 6:
+                return None, None
+
+            position = values[ax]
+            voltage = values[ax + 3]
+
+            return position, voltage
+        except Exception as exc:
+            print(
+                f"Axis {ax} batch position/voltage "
+                f"read failed: {exc}"
+            )
+            return None, None
     
     def update_status(self, status=None,axes=None):
         if status is None:
@@ -1883,6 +1919,7 @@ class UI_NanoPos(DraggableFrame):
             self._apply_axis_snapshot(axis, snapshot)
 
         self.update_status()
+        
     def _read_axis_snapshot(self, ax, parameters=None):
         if parameters is None:
             parameters = {
@@ -1899,6 +1936,21 @@ class UI_NanoPos(DraggableFrame):
             }
 
         snapshot = {}
+
+        if {"position", "voltage"}.issubset(parameters):
+            position, voltage = (
+                self._read_positions_and_voltages(ax)
+            )
+
+            if "position" in parameters:
+                snapshot["position"] = position
+            if "voltage" in parameters:
+                snapshot["voltage"] = voltage
+
+            parameters = set(parameters) - {
+                "position",
+                "voltage",
+            }
 
         parameter_methods = {
             "position": ("move", "getPosition"),
@@ -1920,6 +1972,7 @@ class UI_NanoPos(DraggableFrame):
                 method_name,
                 ax,
             )
+
         return snapshot
     
     def _apply_axis_snapshot(
