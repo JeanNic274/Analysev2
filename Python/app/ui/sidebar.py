@@ -1586,81 +1586,114 @@ class UI_NanoPos(DraggableFrame):
                 pass
 
     def _start_continuous_read(self, ax):
-        device = self.main.device_manager.devices.get(
-            "nanopositionner",
-            None,
-        )
-        if device is None:
-            return
-
-        thread = self._cont_thread.get(ax)
-        try:
-            if thread is not None and thread.isRunning():
-                return
-        except RuntimeError:
-            pass
+        thread = self._cont_thread.get("all")
+        if thread is not None:
+            try:
+                if thread.isRunning():
+                    return
+            except RuntimeError:
+                pass
 
         def measure_fn():
-            snapshot = self._read_axis_snapshot(
-                ax,
-                parameters={
-                    "position",
-                    "voltage",
-                },
+            enabled_axes = [
+                axis
+                for axis, toggle in self.toggles_btns.items()
+                if toggle.isChecked()
+            ]
+
+            if not enabled_axes:
+                return {}
+
+            amc = self.main.device_manager.devices.get(
+                "nanopositionner",
+                None,
             )
-            status = self._read_axis_status(
-                axes=[ax],
-                parameters={
-                    "connected",
-                    "enabled",
-                    "moving",
-                    "in_target_range",
-                    "eot_forward",
-                    "eot_backward",
-                },
+            if amc is None:
+                return {}
+
+            method = getattr(amc.control, "getPositionsAndVoltages", None)
+            if not callable(method):
+                return {
+                    axis: self._read_axis_snapshot(
+                        axis,
+                        parameters={"position", "voltage"},
+                    )
+                    for axis in enabled_axes
+                }
+
+            values = self._rpc_value(method())
+            if not isinstance(values, (tuple, list)) or len(values) < 6:
+                return {}
+
+            result = {}
+            for axis in enabled_axes:
+                snapshot = {
+                    "position": values[axis],
+                    "voltage": values[axis + 3],
+                }
+                status = self._read_axis_status(
+                    axes=[axis],
+                    parameters={
+                        "connected",
+                        "enabled",
+                        "moving",
+                        "in_target_range",
+                        "eot_forward",
+                        "eot_backward",
+                    },
+                )
+                result[axis] = snapshot, status
+
+            return result
+
+        self._cont_thread["all"] = QThread()
+        self._cont_worker["all"] = ContinuousReadWorker(
+            measure_fn,
+            interval_ms=200,
+        )
+        self._cont_worker["all"].moveToThread(
+            self._cont_thread["all"]
+        )
+
+        # Add a handler that applies each axis snapshot
+        self._cont_thread["all"].started.connect(
+            self._cont_worker["all"].run
+        )
+        self._cont_worker["all"].reading.connect(
+            self._on_continuous_batch_reading
+        )
+        self._cont_worker["all"].finished.connect(
+            self._cont_thread["all"].quit
+        )
+        self._cont_thread["all"].start()
+
+
+    def _on_continuous_batch_reading(self, readings):
+        for axis, (snapshot, status) in readings.items():
+            self._apply_axis_snapshot(
+                axis,
+                snapshot,
+                update_status=False,
             )
-            return snapshot, status
-
-        self._cont_thread[ax] = QThread()
-        self._cont_worker[ax] = ContinuousReadWorker(measure_fn,interval_ms=200)
-        self._cont_worker[ax].moveToThread(self._cont_thread[ax])
-
-        self._cont_thread[ax].started.connect(self._cont_worker[ax].run)
-        self._cont_worker[ax].reading.connect(lambda value, ax=ax:self._on_continuous_reading(value, ax))
-        
-        self._cont_worker[ax].error.connect(lambda message, ax=ax:self._on_continuous_error(message, ax))
-
-        self._cont_worker[ax].finished.connect(self._cont_thread[ax].quit)
-        self._cont_worker[ax].finished.connect(self._cont_worker[ax].deleteLater)
-        self._cont_thread[ax].finished.connect(self._cont_thread[ax].deleteLater)
-        self._cont_thread[ax].finished.connect(lambda ax=ax: self._clear_cont_refs(ax))
-        
-        self._cont_thread[ax].start()
+            self.update_status(status, axes=[axis])
 
     def _stop_continuous_read(self, ax):
-        if getattr(self, "_cont_worker", None) is None:
-            return
-        worker = self._cont_worker.get(ax)
-        if worker is not None:
-            worker.stop()
-            
-    def _on_continuous_reading(self, value, ax):
-        snapshot, status = value
-        self._apply_axis_snapshot(
-            ax,
-            snapshot,
-            update_status=False,
+        toggle = self.toggles_btns.get(ax)
+        if toggle is not None:
+            toggle.blockSignals(True)
+            toggle.setChecked(False)
+            toggle.blockSignals(False)
+
+        any_enabled = any(
+            item.isChecked()
+            for item in self.toggles_btns.values()
         )
-        self.update_status(status, axes=[ax])
-        
-    def _on_continuous_error(self, message, ax):
-        QMessageBox.critical(
-            self,
-            "NanoPositionner measurement error",
-            message,
-        )
-        if ax in self.toggles_btns:
-            self.toggles_btns[ax].setChecked(False)
+
+        if not any_enabled:
+            worker = self._cont_worker.get("all")
+            if worker is not None:
+                worker.stop()
+
 
     def _clear_cont_refs(self, ax):
         self._cont_thread[ax] = None
