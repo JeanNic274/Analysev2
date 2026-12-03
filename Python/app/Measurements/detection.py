@@ -49,10 +49,11 @@ class Handler_MH150:
         raise AttributeError("snAPI device has no initDevice method")
 
     def close(self):
-        close = getattr(self.device, "closeDevice", None)
-        if close is not None:
-            close()
-                
+        parent = getattr(self.device, "parent", None)
+        if parent is not None:
+            close = getattr(parent, "closeDevice", None)
+            if close is not None:
+                close()
 
     def __enter__(self):
         return self
