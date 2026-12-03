@@ -57,8 +57,9 @@ class DeviceManager:
             return Fake_spectrometer()
 
         if name == "MH150":
+            from Python.app.Measurements.detection import Handler_MH150
+            
             if self.meas_mode == "fake":
-                from Python.app.Measurements.detection import Handler_MH150
                 from Python.app.Measurements.Fake_instruments import Fake_MH150
                 return Handler_MH150(Fake_MH150())
 
