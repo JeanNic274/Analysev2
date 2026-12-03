@@ -894,8 +894,8 @@ class UI_Scan(DraggableFrame):
             step_item = QTableWidgetItem()
         # default scan param for dev
             start_item.setText("0")
-            stop_item.setText("10")
-            step_item.setText("1")
+            stop_item.setText("4")
+            step_item.setText("0.25")
             self.scan_parameters.setItem(i,0,start_item)
             self.scan_parameters.setItem(i,1,stop_item)
             self.scan_parameters.setItem(i,2,step_item)
@@ -952,10 +952,24 @@ class UI_Scan(DraggableFrame):
     
     def start_scan(self, checked = False):
         if not checked:
+            self._pause_scan()
             if hasattr(self, '_scan_worker'):
+            
+                reply = QMessageBox.question(
+                self.main,
+                "Confirm Abort",
+                "Are you sure you want to abort the scan?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+
+                if reply == QMessageBox.StandardButton.No:
+                    self._resume_scan()
+                    return
+                    
+                    
                 self._scan_worker.request_stop()
                 self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Aborting scan.")
-            return
+                return
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Attemping to start scan.")
         self.btn_measure.setText('Abort')
         
@@ -1059,6 +1073,14 @@ class UI_Scan(DraggableFrame):
     def _clear_scan_refs(self):
         self._scan_thread = None
         self._scan_worker = None
+
+    def _pause_scan(self):
+        if hasattr(self, '_scan_worker'):
+            self._scan_worker.request_pause()
+            
+    def _resume_scan(self):
+        if hasattr(self, '_scan_worker'):
+            self._scan_worker.request_resume()
 
     def stop_scan(self):
         if hasattr(self, '_scan_worker'):

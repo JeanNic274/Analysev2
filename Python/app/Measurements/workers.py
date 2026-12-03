@@ -1,6 +1,7 @@
 import time
 import sys
 import traceback
+import threading
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
@@ -113,8 +114,11 @@ class ScanWorker(QObject):
         self.slice_idx = slice_idx
         self._file_path = file_path
         
+        self._pause_event = threading.Event()
+        self._stop_event = threading.Event()
         self._stop_msg = None
-
+        self._stop_msg_lock = threading.Lock()
+        
         self.axis_names = list(reversed(axes.keys()))
         self.axis_values = []
         try:
@@ -126,8 +130,9 @@ class ScanWorker(QObject):
                 values = np.arange(start, stop + step / 2, step, dtype= int)
                 self.axis_values.append(values)
         except Exception as e:
-            self._stop_requested = True
-            self._stop_msg = str(e)
+            with self._stop_msg_lock:
+                self._stop_msg = str(e)
+            self._stop_event.set()
             traceback.print_exc()
             return None
 
@@ -157,8 +162,21 @@ class ScanWorker(QObject):
         yield from recurse(0, 0)
         
     def request_stop(self):
-        self._stop_requested = True
-        self._stop_msg = "Manual stop requested"
+        with self._stop_msg_lock:
+            self._stop_msg = "Manual stop requested"
+        self._stop_event.set()
+
+        self.request_resume()
+
+    def request_pause(self):
+        self._pause_event.set()
+
+    def request_resume(self):
+        self._pause_event.clear()
+
+    def _wait_while_paused(self):
+        while self._pause_event.is_set() and not self._stop_event.is_set():
+            self._pause_event.wait(0.05)
 
     def run(self):
         try:
@@ -178,10 +196,15 @@ class ScanWorker(QObject):
                 det_coords = {name: None for name in self.axis_names}
                 t_start = time.time()
                 for i, idx in enumerate(combos):
-                    save_data = []
                     
-                    if self._stop_requested:
-                        raise Exception(self._stop_msg)
+                    self._wait_while_paused()
+                    
+                    
+                    if self._stop_event.is_set():
+                        with self._stop_msg_lock:
+                            stop_msg = self._stop_msg
+                        raise Exception(stop_msg or "Scan stopped (reason unknown)")
+                    save_data = []
 
                     coords = {
                         name: self.axis_values[a][idx[a]]
