@@ -65,11 +65,14 @@ class DeviceManager:
 
             from snAPI.Main import snAPI, MeasMode
             sn = snAPI()
-            sn.getDevice()
+            connected = sn.getDevice()
+            if not connected:
+                raise RuntimeError("Could not connect to MH150 device")
             sn.initDevice(MeasMode.T2)
             sn.loadIniConfig(
                 r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini"
             )
+            
             return Handler_MH150(sn.device)
 
         if name == "laser":
