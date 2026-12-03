@@ -245,6 +245,8 @@ class MainWindow(QMainWindow):
         
         if self.device_manager.devices.get("nanopositionner") is not None:
             self.sidebar_measure.UI_NanoPos.refresh_initial_values()
+        if self.device_manager.devices.get("MH150") is not None:
+            self.sidebar_measure.UI_MH150.refresh_initial_values()
 
 
 

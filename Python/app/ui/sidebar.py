@@ -510,7 +510,7 @@ class UI_MH150(DraggableFrame):
             QMessageBox.warning(
                 self,
                 "MH150 error",
-                "Device not connected.",
+                "MultiHarp 150 not found.",
             )
             self.btn_read_cont.blockSignals(True)
             self.btn_read_cont.setChecked(False)
@@ -561,7 +561,17 @@ class UI_MH150(DraggableFrame):
         self._cont_thread = None
         self._cont_worker = None
 
-
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("MH150")
+        if device is not None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(True)
+            self.btn_connect.blockSignals(False)
 
 class UI_AndorCamera(DraggableFrame): 
     def __init__(self,main_window,key):
