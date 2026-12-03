@@ -175,8 +175,16 @@ class ScanWorker(QObject):
         self._pause_event.clear()
 
     def _wait_while_paused(self):
-        while self._pause_event.is_set() and not self._stop_event.is_set():
-            self._pause_event.wait(0.05)
+        if not self._pause_event.is_set():
+            return
+
+        paused_at = time.monotonic()
+
+        while self._pause_event.is_set():
+            if self._stop_event.is_set():
+                break
+            time.sleep(0.2)
+
 
     def run(self):
         try:
@@ -194,7 +202,7 @@ class ScanWorker(QObject):
                 
                 last_coords = {name: None for name in self.axis_names}
                 det_coords = {name: None for name in self.axis_names}
-                t_start = time.time()
+                t_start = time.monotonic()
                 for i, idx in enumerate(combos):
                     
                     self._wait_while_paused()
@@ -214,12 +222,14 @@ class ScanWorker(QObject):
                     # only move relevant axes
                     for name in self.axis_names[::-1]:
                         if coords[name] != last_coords[name]:
-                            det_coords[name] = self.move_fns[name](coords[name])/1000
+                            det_coords[name] = self.move_fns[name](coords[name]) / 1000
+
                             last_coords[name] = coords[name]
                         save_data.append(str(coords[name]/1000))
                         save_data.append(str(det_coords[name]))
-
+                        
                     value_raw = self.measure_fn()
+                    
                     value = value_raw[self.slice_idx]
                     self.data[idx] = value[self.value_idx] # used by _on_point_measured, dont remove
                     values_str = [str(val) for val in value]
@@ -230,9 +240,9 @@ class ScanWorker(QObject):
                     if self.save_points:
                         self.save_point(value_raw[-1],idx)
                         
-                    self.progress.emit(time.strftime('%H:%M:%S', time.gmtime((total-i)*( time.time()-t_start)/(i+1))))
+                    self.progress.emit(time.strftime('%H:%M:%S', time.gmtime((total-i)*( time.monotonic()-t_start)/(i+1))))
 
-                self.completed.emit(time.time()-t_start)
+                self.completed.emit(time.monotonic()-t_start)
         except Exception as e:
             traceback.print_exc()
             self.error.emit(str(e))

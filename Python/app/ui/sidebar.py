@@ -379,6 +379,9 @@ class UI_MH150(DraggableFrame):
 
         self.setFrameShape(QFrame.StyledPanel)
 
+        
+
+
         self._build()
         
     def _build(self):
@@ -812,6 +815,12 @@ class UI_Scan(DraggableFrame):
         self.params_enabled = {}
         self.setFrameShape(QFrame.StyledPanel)
         
+        self._pending_scan_update = None
+        self._scan_update_timer = QTimer(self)
+        self._scan_update_timer.setInterval(0)
+        self._scan_update_timer.setSingleShot(True) 
+        self._scan_update_timer.timeout.connect(self._flush_scan_update)
+        
         self.val = None
         self._build()
         
@@ -832,6 +841,7 @@ class UI_Scan(DraggableFrame):
                                        "QPushButton {background-color: darkGreen}")
         
         self.btn_measure.toggled.connect(self.start_scan)
+        self.btn_measure.pressed.connect(self._pause_scan)
         
         layer1 = QHBoxLayout()
         
@@ -952,7 +962,6 @@ class UI_Scan(DraggableFrame):
     
     def start_scan(self, checked = False):
         if not checked:
-            self._pause_scan()
             if hasattr(self, '_scan_worker'):
             
                 reply = QMessageBox.question(
@@ -1048,20 +1057,44 @@ class UI_Scan(DraggableFrame):
         self._scan_thread.start()
 
     def _on_point_measured(self, idx, coords, value):
-        if self.main.graphs_scan.get(self.graph_name) is not None:
-            self.main.graphs_scan[self.graph_name].update_data(self._scan_worker.data, new_value = value,coords=coords)
+        worker = getattr(self, "_scan_worker", None)
+        if worker is not None:
+            self._pending_scan_update = (
+                worker.data,
+                value,
+                coords,
+            )
+        self._scan_update_timer.start()
+
+    def _flush_scan_update(self):
+        if self._pending_scan_update is None:
+            return
+
+        data, value, coords = self._pending_scan_update
+        graph = self.main.graphs_scan.get(self.graph_name)
+        if graph is not None:
+            graph.update_data(
+                data,
+                new_value=value,
+                coords=coords,
+            )
+
+        self._pending_scan_update = None
 
     def _on_scan_progress(self, eta):
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] ETA: {eta}.")
         self.eta.setText('ETA: '+eta)
 
     def _on_scan_completed(self,completed = 0):
+        self._flush_scan_update()
         self._on_scan_finished()
         self.eta.setText('ETA: Done')
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Scan complete.")
         print(f"Scan complete. {completed:.3f} s, {1000*completed/self._scan_worker.data.size:.3f} ms/point (size: {self._scan_worker.data.size}).")
         
     def _on_scan_finished(self):
+        self._scan_update_timer.stop()
+        self._pending_scan_update = None
         self.btn_measure.blockSignals(True)
         self.btn_measure.setChecked(False)
         self.btn_measure.setText('Start')
@@ -1080,16 +1113,22 @@ class UI_Scan(DraggableFrame):
         self._scan_worker = None
 
     def _pause_scan(self):
-        if hasattr(self, '_scan_worker'):
-            self._scan_worker.request_pause()
+        print("Scanworker.request_pause() called")
+        worker =  getattr(self, '_scan_worker')
+        if worker is not None:
+            worker.request_pause()
             
     def _resume_scan(self):
-        if hasattr(self, '_scan_worker'):
-            self._scan_worker.request_resume()
+        print("Scanworker.request_resume() called")
+        worker = getattr(self, '_scan_worker')
+        if worker is not None:
+            worker.request_resume()
 
     def stop_scan(self):
-        if hasattr(self, '_scan_worker'):
-            self._scan_worker.request_stop()
+        print("Scanworker.request_stop() called")
+        worker = getattr(self, '_scan_worker')
+        if worker is not None:
+            worker.request_stop()
                 
         
 class UI_Laser(DraggableFrame):

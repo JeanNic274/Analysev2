@@ -124,7 +124,7 @@ class move_nano:
 
     def setControlTargetPosition(self, axis, pos):
         pos = int(pos)
-        print(f"[FAKE] setControlTargetPosition({axis}, {pos})")
+        # print(f"[FAKE] setControlTargetPosition({axis}, {pos})")
 
         with self.lock:
             self.target[axis] = pos
