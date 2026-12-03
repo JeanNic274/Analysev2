@@ -1113,22 +1113,22 @@ class UI_Scan(DraggableFrame):
         self._scan_worker = None
 
     def _pause_scan(self):
-        print("Scanworker.request_pause() called")
-        worker =  getattr(self, '_scan_worker')
-        if worker is not None:
-            worker.request_pause()
+        if hasattr(self, '_scan_worker'):   
+            worker =  getattr(self, '_scan_worker')
+            if worker is not None:
+                worker.request_pause()
             
     def _resume_scan(self):
-        print("Scanworker.request_resume() called")
-        worker = getattr(self, '_scan_worker')
-        if worker is not None:
-            worker.request_resume()
+        if hasattr(self, '_scan_worker'):
+            worker = getattr(self, '_scan_worker')
+            if worker is not None:
+                worker.request_resume()
 
     def stop_scan(self):
-        print("Scanworker.request_stop() called")
-        worker = getattr(self, '_scan_worker')
-        if worker is not None:
-            worker.request_stop()
+        if hasattr(self, '_scan_worker'):
+            worker = getattr(self, '_scan_worker')
+            if worker is not None:
+                worker.request_stop()
                 
         
 class UI_Laser(DraggableFrame):

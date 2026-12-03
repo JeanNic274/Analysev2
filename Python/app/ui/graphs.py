@@ -13,6 +13,7 @@ import numpy as np
 temp_msg("importing PySide6")
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QLabel, QFrame
 from PySide6 import QtGui
+from PySide6.QtCore import QTimer
 
 temp_msg("importing matplotlib")
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
@@ -268,6 +269,15 @@ class BaseMap(QWidget):
         self.data_min = np.inf
         self.data_max = -np.inf
 
+
+        self._pending_map_update = None
+        self._map_update_timer = QTimer(self)
+        self._map_update_timer.setInterval(33)  # ~30 FPS
+        self._map_update_timer.timeout.connect(
+            self._flush_map_update
+        )
+
+
         sizePolicy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSizePolicy(sizePolicy)
 
@@ -417,36 +427,55 @@ class BaseMap(QWidget):
   
     def update_data(self, data,new_value,coords = None):
         
-        pre = tuple((data.ndim-2)*[0])
-        self.image.set_data(data[pre])
-        if self.data_min == np.inf:
-            self.data_min = new_value
-            self.data_max = new_value+1
-            self.slider.setRange(new_value,new_value+1)
-            
+        self._pending_map_update = (data, new_value)
+
+        if not self._map_update_timer.isActive():
+            self._map_update_timer.start()
+        return
         
+    def _flush_map_update(self):
+        if self._pending_map_update is None:
+            return
+
+        data, new_value = self._pending_map_update
+        self._pending_map_update = None
+
+        prefix = tuple([0] * (data.ndim - 2))
+        self.image.set_data(data[prefix])
+
         if new_value is not None and not np.isnan(new_value):
             if new_value < self.data_min:
                 self.data_min = new_value
-                self.slider.setRange(self.data_min, self.data_max)
-                self.slider.setValues({
-                    '#440154': self.data_min,
-                    '#21918c': self.data_min+0.5*(self.data_max-self.data_min),
-                    '#FDE725': self.data_max,
-                    
-                })
+                self._update_slider_range()
+
             if new_value > self.data_max:
                 self.data_max = new_value
-                self.slider.setRange(self.data_min, self.data_max)
-                self.slider.setValues({
-                    '#440154': self.data_min,
-                    '#21918c': self.data_min+0.5*(self.data_max-self.data_min),
-                    '#FDE725': self.data_max,
-                    
-                })
-                
-        self.canvas.draw_idle()
-                
+                self._update_slider_range()
+
+        self._blit_map() 
+
+    def _update_slider_range(self):
+        if not np.isfinite(self.data_min) or not np.isfinite(self.data_max):
+            return
+        
+        if self.data_min == self.data_max:
+            padding = max(abs(self.data_min) * 0.01, 1e-6)
+            self.data_min -= padding
+            self.data_max += padding
+        self.slider.blockSignals(True)
+        self.slider.setRange(
+            self.data_min,
+            self.data_max,
+        )
+        self.slider.setValues({
+            "#440154": self.data_min,
+            "#21918c": self.data_min + 0.5 * (
+                self.data_max - self.data_min
+            ),
+            "#FDE725": self.data_max,
+        })
+        self.slider.blockSignals(False)
+
 
     def slider_changed(self,values_dict):
         if len(values_dict) < 2:
@@ -668,8 +697,33 @@ class ScanPlot2D(BaseMap):
             '#FDE725': 60,
             
         })
-        # self.ax.xaxis.set_major_locator(plt.MaxNLocator(9))
-        # self.ax.yaxis.set_major_locator(plt.MaxNLocator(9))
+        self.image.set_animated(True)
+
+        self.canvas.draw()
+        self._map_background = self.canvas.copy_from_bbox(
+            self.ax.bbox
+        )
+
+        self.canvas.mpl_connect(
+            "draw_event",
+            self._on_canvas_draw,
+        )
+        
+    def _blit_map(self):
+        if not hasattr(self, "_map_background"):
+            self.canvas.draw_idle()
+            return
+
+        self.canvas.restore_region(self._map_background)
+        self.ax.draw_artist(self.image)
+
+        self.canvas.blit(self.ax.bbox)
+        self.canvas.flush_events()
+
+    def _on_canvas_draw(self, event):
+        self._map_background = self.canvas.copy_from_bbox(
+            self.ax.bbox
+        )
         
     def closeEvent(self, event):
         self.main.graphs_scan[self.name] = None
