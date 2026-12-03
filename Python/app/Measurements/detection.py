@@ -39,7 +39,7 @@ class Handler_MH150:
 
     def countRates(self):
         time.sleep(0.1)
-        counts = self.device.device.getCountRates()
+        counts = self.device.getCountRates()
         # selected = [counts[i] for i in self.channels]
         return counts + (int(sum(counts)),)
 

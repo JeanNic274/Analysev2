@@ -69,7 +69,7 @@ class DeviceManager:
             sn.loadIniConfig(
                 r"C:\Codes\Picoquant\snAPI_configs\channels_config.ini"
             )
-            return sn.device
+            return Handler_MH150(sn.device)
 
         if name == "laser":
             if self.meas_mode == "fake" or self.meas_mode == "exp":

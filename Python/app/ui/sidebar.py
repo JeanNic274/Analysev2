@@ -505,6 +505,7 @@ class UI_MH150(DraggableFrame):
         
         device = device_manager.devices.get("MH150")
         
+        
         if device is None:  
             QMessageBox.warning(
                 self,
