@@ -46,34 +46,38 @@ def load_exp(plot_area_widget,plot_area_index,filename = "test    2026-09-08 14-
         experiment = json.load(file)
     
     for lines in experiment:
-        plot_area_widget._get_or_create(lines)
-        for attr in experiment[lines]['attributes']:
-            setattr(getattr(plot_area_widget,lines),attr,experiment[lines]['attributes'][attr])
-        for filepath in experiment[lines]['filepaths']:
-            path=Path(filepath)
-            if path.is_file():
-                try:
-                    dataset = Data_Set_Import(path)
-                except Exception as e:
-                    print(f"Error importing {filepath}: {e}")
-                    continue
-                plot_area_widget.main.selected_files[plot_area_index].append(filepath)
-                plot_area_widget.main.datasets[filepath] = dataset
-                plot_area_widget.manager.add(dataset)
-                plot_area_widget.add(filepath,dataset,plot_now=False)
-            else:
-                for group_path in experiment[lines]['attributes']['groups'][filepath]:
-                    path = Path(group_path)
+        try:
+            plot_area_widget._get_or_create(lines)
+            for attr in experiment[lines]['attributes']:
+                setattr(getattr(plot_area_widget,lines),attr,experiment[lines]['attributes'][attr])
+            for filepath in experiment[lines]['filepaths']:
+                path=Path(filepath)
+                if path.is_file():
                     try:
                         dataset = Data_Set_Import(path)
                     except Exception as e:
                         print(f"Error importing {filepath}: {e}")
                         continue
-                    dataset = Data_Set_Import(path)
-                    plot_area_widget.main.selected_files[plot_area_index].append(group_path)
-                    plot_area_widget.main.datasets[group_path] = dataset
+                    plot_area_widget.main.selected_files[plot_area_index].append(filepath)
+                    plot_area_widget.main.datasets[filepath] = dataset
                     plot_area_widget.manager.add(dataset)
-                    plot_area_widget.add(group_path,dataset,plot_now=False)
+                    plot_area_widget.add(filepath,dataset,plot_now=False)
+                else:
+                    for group_path in experiment[lines]['attributes']['groups'][filepath]:
+                        path = Path(group_path)
+                        try:
+                            dataset = Data_Set_Import(path)
+                        except Exception as e:
+                            print(f"Error importing {filepath}: {e}")
+                            continue
+                        dataset = Data_Set_Import(path)
+                        plot_area_widget.main.selected_files[plot_area_index].append(group_path)
+                        plot_area_widget.main.datasets[group_path] = dataset
+                        plot_area_widget.manager.add(dataset)
+                        plot_area_widget.add(group_path,dataset,plot_now=False)
+        except Exception as e:
+            print(f"Error loading {lines}: {e}. ")
+            print("Skipping...")
         if lines =='spectrum':
             plot_area_widget.spectrum.update_groups()
         elif lines == 'maps':

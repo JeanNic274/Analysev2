@@ -255,3 +255,27 @@ class SetParamWorker(QObject):
             self.error.emit(str(exc))
         finally:
             self.finished.emit()
+            
+            
+            
+class SciPyLoader(QObject):
+    loaded = Signal(object)
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            import scipy
+            import scipy.optimize
+            import scipy.signal
+            import scipy.interpolate
+            from lmfit import Model, Parameters, models
+
+            modules = {
+                "scipy": scipy,
+                "optimize": scipy.optimize,
+                "signal": scipy.signal,
+                "interpolate": scipy.interpolate,
+            }
+            self.loaded.emit(modules)
+        except Exception as exc:
+            self.failed.emit(str(exc))

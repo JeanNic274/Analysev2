@@ -40,8 +40,8 @@ class Handler_MH150:
     def countRates(self):
         time.sleep(0.1)
         counts = self.device.getCountRates()
-        selected = [counts[i] for i in self.channels]
-        return selected + [sum(selected)]
+        # selected = [counts[i] for i in self.channels]
+        return counts + (int(sum(counts)),)
 
     def startHistogram(self):
         if hasattr(self.device, "initDevice"):

@@ -395,8 +395,9 @@ class BaseMap(QWidget):
 
     def add(self, filepath, dataset, plot_now = True):
         self.datasets[filepath]=dataset
-        
         self._update_global_range(dataset)
+        
+        cmap = self._static_cmap if self._static_cmap is not None else dataset.cmap
         
         if self.btn_yaxis_select.currentIndex() ==-1:
             self.btn_yaxis_select.blockSignals(True)
@@ -415,7 +416,7 @@ class BaseMap(QWidget):
             grid[yi, xi] = dataset.data[self.zaxis]
             pcolormesh = self.ax.pcolormesh(
                 xu, yu, grid,
-                cmap=dataset.cmap,
+                cmap=cmap,
                 antialiased=False,
                 edgecolor='none',
                 linewidth=0

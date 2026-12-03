@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 import time
 import re
+import locale
+locale.setlocale(locale.LC_ALL, 'fr_FR.UTF-8')
 from datetime import datetime
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
@@ -135,6 +137,10 @@ class SidebarView(QWidget):
 
         btn_layout.addWidget(clear_btn)
         layout.addWidget(btn_row)
+        
+        self.auto_refresh = QTimer(self)
+        self.auto_refresh.timeout.connect(self.refresh_tree)
+        self.auto_refresh.start(30000)
     
     def return_folder(self):
         self.populate_tree("")
@@ -280,6 +286,7 @@ class SidebarView(QWidget):
         pid = subprocess.Popen(['notepad.exe', str(path_meas)]).pid
 
     def _update_label(self):
+        return
         files = self.main.selected_files.get(self.main.plot_area_index)
         if not files:
             self.selected_label.setText("No files selected")
@@ -379,7 +386,35 @@ class UI_MH150(DraggableFrame):
         self.layout.setSpacing(5)
         self.layout.setContentsMargins(5, 1, 5, 1)
         
-        self.layout.addWidget(QLabel('MultiHarp150'))
+        
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('MultiHarp150'))
+        
+        layer0.addStretch()
+        
+        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setToolTip("Connect/Disconnect")
+        self.btn_connect.setStyleSheet("""
+            QCheckBox, QCheckBox:disabled {
+                color: white;
+            }
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: #2E5D35;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #00C853;
+                background-color: #00C853;
+            }
+        """)
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        layer0.addWidget(self.btn_connect)
+        
         
         layer1 = QHBoxLayout()
         
@@ -388,21 +423,58 @@ class UI_MH150(DraggableFrame):
         self.btn_rate_graph = QCheckBox('Rate Graph')        
         self.btn_rate_graph.toggled.connect(self.rate_graph_toggle)
         
+        self.label_sync = QLabel("Sync Rate: -")
+        
+        
         layer1.addWidget(self.btn_read_cont)
         layer1.addWidget(self.btn_rate_graph)
+        layer1.addWidget(self.label_sync)
         
         layer2 = QHBoxLayout()
         
         self.label_counts1 = QLabel("Ch1: -")
         self.label_counts2 = QLabel("Ch2: -")
+        self.label_counts3 = QLabel("Ch3: -")
+        self.label_counts4 = QLabel("Ch4: -")
         self.label_countst = QLabel("Total: -")
         layer2.addWidget(self.label_counts1)
         layer2.addWidget(self.label_counts2)
+        layer2.addWidget(self.label_counts3)
+        layer2.addWidget(self.label_counts4)
         layer2.addWidget(self.label_countst)
         
+        self.layout.addLayout(layer0)
         self.layout.addLayout(layer1)
         self.layout.addLayout(layer2)
         
+
+    def connect_toggle(self, checked):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        try:
+            if checked:
+                device_manager.connect_device("MH150")
+            else:
+                self.btn_read_cont.blockSignals(True)
+                self.btn_read_cont.setChecked(False)
+                self.btn_read_cont.blockSignals(False)
+                self._stop_continuous_read()
+                device_manager.disconnect_device("MH150")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "MH150 error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+            return
+
+
 
     def on_continuous_toggled(self, checked):
         if checked:
@@ -424,7 +496,25 @@ class UI_MH150(DraggableFrame):
                 self.main.graph_rate_graph = None
             
     def _start_continuous_read(self):
-        device = self.main.device_MH150
+        
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        
+        device = device_manager.devices.get("MH150")
+        
+        if device is None:  
+            QMessageBox.warning(
+                self,
+                "MH150 error",
+                "Device not connected.",
+            )
+            self.btn_read_cont.blockSignals(True)
+            self.btn_read_cont.setChecked(False)
+            self.btn_read_cont.blockSignals(False)
+            return
         
         if hasattr(self, '_cont_thread') and self._cont_thread is not None and self._cont_thread.isRunning():
             return
@@ -447,14 +537,18 @@ class UI_MH150(DraggableFrame):
 
     def _stop_continuous_read(self):
         if hasattr(self, '_cont_worker'):
-            self._cont_worker.stop()
+            if self._cont_worker is not None:
+                self._cont_worker.stop()
         
 
     def _on_continuous_reading(self, value):
         self.val = value
-        self.label_countst.setText(f"Total: {self.val[-1]}")
-        self.label_counts1.setText(f"Ch1: {self.val[0]}")
-        self.label_counts2.setText(f"Ch2: {self.val[1]}")
+        self.label_countst.setText(f"Total: {self.val[-1]:n}")
+        self.label_counts1.setText(f"Ch1: {self.val[1]:n}")
+        self.label_counts2.setText(f"Ch2: {self.val[2]:n}")
+        self.label_counts3.setText(f"Ch3: {self.val[3]:n}")
+        self.label_counts4.setText(f"Ch4: {self.val[4]:n}")
+        self.label_sync.setText(f"Sync Rate: {self.val[0]/1e6:2g}E6")
         if self.btn_rate_graph.isChecked():
             if self.main.graph_rate_graph is not None:
                 self.main.graph_rate_graph.add_data(self.val)
@@ -1129,7 +1223,7 @@ class UI_NanoPos(DraggableFrame):
         header.addWidget(btn_move_pan)
         
         self.btn_connect = QCheckBox("Con.")
-        self.btn_connect.setToolTip("Connect/Disconnect axis")
+        self.btn_connect.setToolTip("Connect/Disconnect")
         self.btn_connect.setStyleSheet("""
             QCheckBox, QCheckBox:disabled {
                 color: white;
@@ -1411,7 +1505,6 @@ class UI_NanoPos(DraggableFrame):
             self.btn_connect.blockSignals(False)
             return
 
-        
     def set_param(self, axis, parameter, value=None, text=None):
         device = self.main.device_manager.devices.get("nanopositionner", None)
 
@@ -1480,6 +1573,16 @@ class UI_NanoPos(DraggableFrame):
                 )
                 return
 
+            if parameter == "control_loop":
+                enable_loop = bool(value)
+
+                if enable_loop:
+                    current_position_nm = int(move.getPosition(axis))
+                    move.setControlTargetPosition(axis, current_position_nm)
+                    
+                control.setControlMove(axis, enable_loop)
+                return
+
             if parameter in boolean_parameters:
                 owner, method_name, converter = (
                     boolean_parameters[parameter]
@@ -1510,7 +1613,6 @@ class UI_NanoPos(DraggableFrame):
                 f"Axis {axis} already has a parameter update.",
             )
             return
-        
 
         thread = QThread()
         worker = SetParamWorker(execute)
@@ -1534,7 +1636,6 @@ class UI_NanoPos(DraggableFrame):
                 self._clear_param_refs(a)
         )
         thread.start()
-
 
     def _on_param_completed(self, axis, parameter):
         try:

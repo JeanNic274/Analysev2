@@ -31,9 +31,10 @@ import matplotlib
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget
 from PySide6.QtGui import QGuiApplication, Qt
-from PySide6.QtCore import QSettings, QObject, QTimer, Signal
+from PySide6.QtCore import QSettings, QObject, QTimer, Signal, QThread
 sys.stdout.write('\r\033[K\033[F\033[K')
 print(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------')
+print()
 
 t=time.time()
 
@@ -70,6 +71,7 @@ except ImportError as e: print(e)
 
 from Python.app.ui.graphs import SpectrometerGraph
 from Python.app.Measurements.devices import DeviceManager
+from Python.app.Measurements.workers import SciPyLoader
 t=time.time()
 
 
@@ -174,26 +176,43 @@ class MainWindow(QMainWindow):
 
         self.settings.setValue("session_count", count)
         return count
-    
+        
     def ensure_scipy_loaded(self):
-        self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Loading SciPy.")
+        if getattr(self, "_scipy_loaded", False):
+            return
+
+        self.statusBar().showMessage(
+            f"[{datetime.now().strftime('%H:%M:%S')}] Loading SciPy."
+        )
+
+        self._scipy_loading = True
+        self._scipy_thread = QThread(self)
+        self._scipy_loader = SciPyLoader()
+        self._scipy_loader.moveToThread(self._scipy_thread)
+
+        self._scipy_thread.started.connect(self._scipy_loader.run)
+        self._scipy_loader.loaded.connect(self._scipy_loaded_callback)
+        self._scipy_loader.failed.connect(self._scipy_failed_callback)
+        self._scipy_loader.loaded.connect(self._scipy_thread.quit)
+        self._scipy_loader.failed.connect(self._scipy_thread.quit)
+
+        self._scipy_thread.start()
+
+    def _scipy_loaded_callback(self, modules):
         with self._scipy_lock:
-
-            import scipy
-            import scipy.optimize
-            import scipy.signal
-            import scipy.interpolate
-            from lmfit import Model, Parameters, models
-            self._scipy_modules = {
-                "scipy": scipy,
-                "optimize": scipy.optimize,
-                "signal": scipy.signal,
-                "interpolate": scipy.interpolate,
-            }
+            self._scipy_modules = modules
             self._scipy_loaded = True
-            self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Scipy loaded successfully.")
+            self._scipy_loading = False
 
-            return self._scipy_modules
+        self.statusBar().showMessage(
+            f"[{datetime.now().strftime('%H:%M:%S')}] SciPy loaded successfully."
+        )
+
+    def _scipy_failed_callback(self, error):
+        self._scipy_loading = False
+        self.statusBar().showMessage(
+            f"[{datetime.now().strftime('%H:%M:%S')}] SciPy loading failed: {error}"
+        )
     
     def closeEvent(self, event):
         print(f'Closing Python.app. Runtime: {time.time()-t:.3f} s')
