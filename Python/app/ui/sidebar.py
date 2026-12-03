@@ -970,6 +970,9 @@ class UI_Scan(DraggableFrame):
                 self._scan_worker.request_stop()
                 self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Aborting scan.")
                 return
+            else:
+                print('No scan worker found')
+                
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Attemping to start scan.")
         self.btn_measure.setText('Abort')
         
@@ -1067,7 +1070,9 @@ class UI_Scan(DraggableFrame):
 
     def _on_scan_error(self, message):
         self._on_scan_finished()
-        self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Scan error: {message}")
+        self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Scan stopped: {message}")
+        if message == "Manual stop requested":
+            return
         QMessageBox.critical(self, "Scan error", message)
         
     def _clear_scan_refs(self):
