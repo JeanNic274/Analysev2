@@ -247,6 +247,8 @@ class MainWindow(QMainWindow):
             self.sidebar_measure.UI_NanoPos.refresh_initial_values()
         if self.device_manager.devices.get("MH150") is not None:
             self.sidebar_measure.UI_MH150.refresh_initial_values()
+        if self.device_manager.devices.get("TaikoPDLM1") is not None:
+            self.sidebar_measure.UI_Laser.refresh_initial_values()
 
 
 

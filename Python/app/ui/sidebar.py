@@ -42,7 +42,6 @@ from Python.app.Measurements.workers import CommWorker, MeasureWorker, Continuou
 
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
-cmds = 0
 
 
 
@@ -350,16 +349,16 @@ class SidebarMeasure(QScrollArea):
         self.UI_NanoPos = UI_NanoPos(self.main,'NanoPos')
         self.add_device_ui(self.UI_NanoPos)
         
-        self.UI_Laser = UI_Laser(self,'Laser')
+        self.UI_Laser = UI_Laser(self.main,'Laser')
         self.add_device_ui(self.UI_Laser)
         
-        self.UI_FilterWheel = UI_FilterWheel(self,'FilterWheel')
+        self.UI_FilterWheel = UI_FilterWheel(self.main,'FilterWheel')#check self.main
         self.add_device_ui(self.UI_FilterWheel)
         
         self.UI_AndorCamera = UI_AndorCamera(self.main,'Andor Camera')
         self.add_device_ui(self.UI_AndorCamera)
         
-        self.UI_AndorSpectro = UI_AndorSpectro(self,'Andor Spectro')
+        self.UI_AndorSpectro = UI_AndorSpectro(self.main,'Andor Spectro')#check self.main
         self.add_device_ui(self.UI_AndorSpectro)
         
         self.layout.addStretch()
@@ -1245,8 +1244,22 @@ class UI_Laser(DraggableFrame):
         
         
     def _set_laser(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("TaikoPDLM1", None)
+        if device is None:
+            QMessageBox.warning(
+                self,
+                "Taiko PDL M1 error",
+                "Taiko PDL M1 not found.",
+            )
+            return
+        
         self._thread = QThread()
-        self._worker = CommWorker(self.main.main.device_laser,self.set_laser)
+        self._worker = CommWorker(device,self.set_laser)
         self._worker.moveToThread(self._thread)
 
         self._worker.kwargs = {
@@ -1277,8 +1290,7 @@ class UI_Laser(DraggableFrame):
     def set_laser(self,device = None, power = None,  mode = None, softlock = None, freq = None):
         invalid_parameters = []
         if device is None:
-            # laser = instruments.picoQuant.PicoQuant_Taiko_PDL_M1()
-            raise ValueError()
+            raise RuntimeError("Device is not connected. Cannot set laser parameters.")
         
         if power is not None and power != "":
             print(f"\nSetting CW power to {power}%...")
