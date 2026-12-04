@@ -43,6 +43,7 @@ class DeviceManager:
             if device is not None:
                 self.devices[name] = device
                 self.set_status(f"{name} connected.")
+                print(f"{name} connected.")
 
             return device
 
@@ -59,6 +60,7 @@ class DeviceManager:
         if name == "MH150":
             from Python.app.Measurements.detection import Handler_MH150
             
+            return Handler_MH150(Fake_MH150())
             if self.meas_mode == "fake":
                 from Python.app.Measurements.Fake_instruments import Fake_MH150
                 return Handler_MH150(Fake_MH150())
