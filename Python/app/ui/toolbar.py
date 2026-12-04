@@ -117,7 +117,7 @@ class Toolbar(QWidget):
 
     def _meastxt(self):
         meastxt(self.main.sidebar_view.path)
-
+        self.main.sidebar_view.refresh_tree()
 
 
 
