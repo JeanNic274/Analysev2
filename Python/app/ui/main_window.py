@@ -221,6 +221,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("main_window/splitterSizes", self.layout.saveState())
         self.settings.sync()
         QApplication.closeAllWindows()
+        time.sleep(0.5)
         super().closeEvent(event)
         os.kill(os.getpid(), signal.SIGINT)
         
