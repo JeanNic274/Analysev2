@@ -76,7 +76,7 @@ class DeviceManager:
             return Handler_MH150(sn.device)
 
         if name == "TaikoPDLM1":
-            if self.meas_mode == "fake" or self.meas_mode == "exp":
+            if self.meas_mode == "fake":
                 from Python.app.Measurements.Fake_instruments import Fake_laser
                 return Fake_laser()
 
