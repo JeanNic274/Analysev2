@@ -14,7 +14,7 @@ class Fake_laser():
         self.cw_power_permille = FakeParameter(f"cw_power_permille", initial=0)
         self.pulse_burst_freq_Hz = FakeParameter(f"pulse_burst_freq_Hz", initial=0)
         self.temp_laser_head_C = FakeParameter(f"temp_laser_head_C", initial=15)
-        self.lh_power_permille = FakeParameter(f"lh_power_permille", initial=1)
+        self.cw_power_W = FakeParameter(f"cw_power_W", initial=0)
         self.laser_head_wavelength_nm = FakeParameter(f"laser_head_wavelength_nm", initial=407)
         
     
