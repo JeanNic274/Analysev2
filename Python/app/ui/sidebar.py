@@ -1370,7 +1370,7 @@ class UI_Laser(DraggableFrame):
         freq = cmds.get(device.pulse_burst_freq_Hz) / 1000
         temperature = cmds.get(device.temp_laser_head_C)
         lh_wl = cmds.get(device.laser_head_wavelength_nm)
-        lh_power = cmds.get(device.cw_power_W)/1000
+        lh_power = int(cmds.get(device.cw_power_W) * 100000)/100
         is_error = device.get_error()
         
         return power, softlock, mode, freq, temperature,lh_wl, lh_power, is_error
