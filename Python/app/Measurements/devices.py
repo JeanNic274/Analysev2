@@ -24,7 +24,7 @@ class DeviceManager:
             "spectrometer",
             "Andor Spectro",
             "nanopositionner",
-            "laser",
+            "TaikoPDLM1",
             "ESP300",
         ]
 
@@ -75,7 +75,7 @@ class DeviceManager:
             
             return Handler_MH150(sn.device)
 
-        if name == "laser":
+        if name == "TaikoPDLM1":
             if self.meas_mode == "fake" or self.meas_mode == "exp":
                 from Python.app.Measurements.Fake_instruments import Fake_laser
                 return Fake_laser()
@@ -134,6 +134,7 @@ class DeviceManager:
                 method = getattr(device, method_name, None)
                 if callable(method):
                     method()
+                    print(f"{name} disconnected using {method_name}.")
                     break
             else:
                 print(f"No disconnect method for {name}")

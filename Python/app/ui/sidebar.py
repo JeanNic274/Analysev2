@@ -1146,8 +1146,35 @@ class UI_Laser(DraggableFrame):
         self.layout.setSpacing(5)
         self.layout.setContentsMargins(5, 1, 5, 1)
         
-        self.layout.addWidget(QLabel('Laser'))
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('Taiko PDL M1'))
         
+        layer0.addStretch()
+        
+        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setToolTip("Connect/Disconnect")
+        self.btn_connect.setStyleSheet("""
+            QCheckBox, QCheckBox:disabled {
+                color: white;
+            }
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: #2E5D35;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #00C853;
+                background-color: #00C853;
+            }
+        """)
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        layer0.addWidget(self.btn_connect)
+        self.layout.addLayout(layer0)
+
         layer1 = QHBoxLayout()
         
         layer1.addWidget(QLabel('Power: '))
@@ -1190,6 +1217,32 @@ class UI_Laser(DraggableFrame):
         
         self.layout.addLayout(layer1)
         self.layout.addLayout(layer2)
+        
+
+    def connect_toggle(self, checked):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        try:
+            if checked:
+                device_manager.connect_device("TaikoPDLM1")
+                self.refresh_initial_values()
+            else:
+                device_manager.disconnect_device("TaikoPDLM1")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "Taiko PDL M1 error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+            return
+
+        
         
     def _set_laser(self):
         self._thread = QThread()
@@ -1250,6 +1303,22 @@ class UI_Laser(DraggableFrame):
         if mode is not None:
             cmds.set(device.laser_mode, mode)    
         return invalid_parameters
+      
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("TaikoPDLM1")
+        if device is not None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(True)
+            self.btn_connect.blockSignals(False)
+            
+            
+
+      
       
         
 class UI_NanoPos(DraggableFrame):
