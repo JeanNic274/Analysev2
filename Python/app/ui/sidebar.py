@@ -1150,6 +1150,29 @@ class UI_Laser(DraggableFrame):
         
         layer0.addStretch()
         
+        
+        self.is_error_checkbox = QCheckBox("Error")
+        self.is_error_checkbox.setFixedSize(22, 22)
+        self.is_error_checkbox.setEnabled(False)
+        self.is_error_checkbox.setToolTip("Laser Driver Error Status")
+        self.is_error_checkbox.setStyleSheet("""
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #ff0000;
+                background-color: #5c0000;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #ff0000;
+                background-color: #ff0000;
+            }
+        """)
+
+        
+        layer0.addWidget(self.is_error_checkbox)
+        
         self.btn_connect = QCheckBox("Con.")
         self.btn_connect.setToolTip("Connect/Disconnect")
         self.btn_connect.setStyleSheet("""
@@ -1176,14 +1199,12 @@ class UI_Laser(DraggableFrame):
 
         layer1 = QHBoxLayout()
         
-        layer1.addWidget(QLabel('Power: '))
         self.qtext_laser_power = RevertableLineEdit()       
         self.qtext_laser_power.editingFinished.connect(self._set_laser)
         self.qtext_laser_power.setFixedWidth(50)
-        layer1.addWidget(self.qtext_laser_power)
-        layer1.addWidget(QLabel('%'))
         
-        layer1.addStretch()
+        
+        self.qtext_laser_power_out = QLabel('Out: 0.0 mW')
         
         self.btn_softlock = QPushButton('SoftLock')        
         self.btn_softlock.setCheckable(True)
@@ -1191,27 +1212,50 @@ class UI_Laser(DraggableFrame):
         self.btn_softlock.toggled.connect(self._set_laser)
         
         
-        layer1.addWidget(self.btn_softlock)
         
         layer2 = QHBoxLayout()
         
-        layer2.addWidget(QLabel('Mode: '))
         
         self.qbox_laser_mode = MyQComboBox()        
         self.qbox_laser_mode.addItems(['cw','pulsed','burst'])
         self.qbox_laser_mode.currentTextChanged.connect(self._set_laser)
-        layer2.addWidget(self.qbox_laser_mode)
         
-        layer2.addStretch()
         
-        layer2.addWidget(QLabel('Freq: '))
         self.qtext_laser_freq = RevertableLineEdit()       
         self.qtext_laser_freq.editingFinished.connect(self._set_laser)
         self.qtext_laser_freq.setFixedWidth(50)
         # self.qtext_laser_freq.document().contentsChanged.connect(self._set_laser)
+        
+        self.qtext_laser_lh_wl = QLabel('WL: 0.0 nm')
+        self.qtext_laser_temperature = QLabel('Temp: 0.0 °C')
+        
+        
+        layer1.addWidget(QLabel('Power: '))
+        layer1.addWidget(self.qtext_laser_power)
+        layer1.addWidget(QLabel('%'))
+
+        layer1.addStretch()
+        layer1.addWidget(self.qtext_laser_power_out)
+        layer1.addStretch()
+
+
+        layer1.addWidget(QLabel('Mode: '))
+        layer1.addWidget(self.qbox_laser_mode)
+        
+        layer2.addWidget(self.btn_softlock)
+
+        layer2.addStretch()
+        
+        layer2.addWidget(self.qtext_laser_lh_wl)
+        
+        layer2.addStretch()
+
+        layer2.addWidget(self.qtext_laser_temperature)
+
+        layer2.addStretch()
+
+        layer2.addWidget(QLabel('Freq: '))
         layer2.addWidget(self.qtext_laser_freq)
-        
-        
         layer2.addWidget(QLabel('kHz'))
         
         self.layout.addLayout(layer1)
@@ -1315,7 +1359,23 @@ class UI_Laser(DraggableFrame):
         if mode is not None:
             cmds.set(device.laser_mode, mode)    
         return invalid_parameters
-      
+    
+    def get_laser(self,device = None):
+        if device is None:
+            raise RuntimeError("Device is not connected. Cannot get laser parameters.")
+        
+        power = cmds.get(device.cw_power_permille) / 10
+        softlock = cmds.get(device.softlock_en)
+        mode = cmds.get(device.laser_mode)
+        freq = cmds.get(device.pulse_burst_freq_Hz) / 1000
+        temperature = cmds.get(device.temp_laser_head_C)
+        lh_wl = cmds.get(device.laser_head_wavelength_nm)
+        lh_power = cmds.get(device.lh_power_permille)
+        is_error = device.get_error()
+        
+        return power, softlock, mode, freq, temperature,lh_wl, lh_power, is_error
+
+
     def refresh_initial_values(self):
         device_manager = getattr(
             self.main,
@@ -1327,10 +1387,33 @@ class UI_Laser(DraggableFrame):
             self.btn_connect.blockSignals(True)
             self.btn_connect.setChecked(True)
             self.btn_connect.blockSignals(False)
+            power, softlock, mode, freq, temperature,lh_wl, lh_power, is_error = self.get_laser(device)
+            
+            self.btn_softlock.blockSignals(True)
+            self.btn_softlock.setChecked(softlock)
+            self.btn_softlock.blockSignals(False)
+            
+            self.qtext_laser_power.blockSignals(True)
+            self.qtext_laser_power.setText(str(power))
+            self.qtext_laser_power.blockSignals(False)
+            
+            self.qbox_laser_mode.blockSignals(True)
+            self.qbox_laser_mode.setCurrentText(str(mode))
+            self.qbox_laser_mode.blockSignals(False)
+            
+            self.qtext_laser_freq.blockSignals(True)            
+            self.qtext_laser_freq.setText(str(freq))
+            self.qtext_laser_freq.blockSignals(False)
             
             
+            self.qtext_laser_temperature.setText("Temp: " + str(temperature) + " °C")
+            self.qtext_laser_lh_wl.setText("WL: " + str(lh_wl) + " nm")
+            self.qtext_laser_power_out.setText("Out: " + str(lh_power) + " mW")
+            if is_error[0] != 0:
+                self.is_error_checkbox.setChecked(True)
+            else:
+                self.is_error_checkbox.setChecked(False)
 
-      
       
         
 class UI_NanoPos(DraggableFrame):
