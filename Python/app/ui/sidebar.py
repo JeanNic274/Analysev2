@@ -3030,10 +3030,10 @@ class UI_PowerMeter(DraggableFrame):
                 "PM100A is not connected."
             )
 
-        if hasattr(device, "read_power"):
-            return float(device.read_power())
+        if hasattr(device, "read_w"):
+            return float(device.read_w())
 
-        return float(cmds.get(device.readval))
+        return  0.0
 
     def _start_continuous_read(self):
         device_manager = getattr(
@@ -3187,35 +3187,17 @@ class UI_PowerMeter(DraggableFrame):
         invalid_parameters = []
         if device is None:
             raise RuntimeError("Device is not connected. Cannot set powermeter parameters.")
-        
-        if wavelength is not None:
-            try:
-                wl = float(wavelength)
-                cmds.set(device.wavelength, wl)
-            except ValueError:
-                invalid_parameters.append('wavelength '+wavelength)
-                
-        if power_auto_range is not None:
-            cmds.set(device.power_auto_range, power_auto_range)
-                
-        if user_attenuation is not None:
-            try:
-                user_att = float(user_attenuation)
-                cmds.set(device.user_attenuation, user_att)
-            except ValueError:
-                invalid_parameters.append('user_attenuation '+user_attenuation)
-             
-        return invalid_parameters
+        device.configure(wl=wavelength, p_auto = power_auto_range, att = user_attenuation)
     
     def get_powermeter(self,device = None):
         if device is None:
             raise RuntimeError("Device is not connected. Cannot get laser parameters.")
         
-        user_attenuation = cmds.get(device.user_attenuation)
-        wavelength = cmds.get(device.wavelength)
-        power_auto_range = cmds.get(device.power_auto_range)
-        power_range = cmds.get(device.power_range)
-        readval = cmds.get(device.readval)
+        user_attenuation = device.user_attenuation()
+        wavelength = device.get_wavelength()
+        power_auto_range = device.get_current_autorange()
+        power_range = device.get_current_range()
+        readval = device.read_w()
         
         return user_attenuation, wavelength, power_auto_range, power_range, readval
 

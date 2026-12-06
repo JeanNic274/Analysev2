@@ -310,9 +310,6 @@ class PM100TLPM(object):
         # Equivalent to CONF:POW (set power measurement unit to Watts: 0 = W, 1 = dBm)
         self.tlpm.setPowerUnit(c_int16(0))
 
-    def qfl_pm(self):
-        return True
-
     def read_w(self):
         power = c_double()
         self.tlpm.measPower(byref(power))
@@ -330,6 +327,16 @@ class PM100TLPM(object):
         att = c_double()
         self.tlpm.getAttenuation(c_int16(attr), byref(att))
         return float(att.value)
+
+    def get_current_autorange(self):
+        mode = c_int16()
+        self.tlpm.getPowerAutorange(byref(mode))
+        return bool(mode.value)
+
+    def get_current_range(self, attr=TLPM_ATTR_SET_VAL):
+        curr_range = c_double()
+        self.tlpm.getPowerRange(c_int16(attr), byref(curr_range))
+        return float(curr_range.value)
 
     def configure(self, wl=None, p_auto=False, p_range=None, att=None):
         if wl is not None:
