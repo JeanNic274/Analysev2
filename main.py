@@ -11,6 +11,7 @@ def temp_msg(msg,newline=False,done = False):
     )
     sys.stdout.flush()
 
+t=time.time()
 temp_msg(f'------------------ loading 3rd party libs:  ----------------------',newline=True)
 
 temp_msg('importing IPython'); from IPython.terminal.embed import InteractiveShellEmbed
