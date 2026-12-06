@@ -2866,8 +2866,7 @@ class UI_FilterWheel(DraggableFrame):
                 self.esp300_send_cmds(3, det_path_position)
             else:
                 self.detection_path.setCurrentIndex(0)
-                
-                   
+                                   
 class UI_PowerMeter(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)

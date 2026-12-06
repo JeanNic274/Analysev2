@@ -3,6 +3,11 @@ import sys, os
 import threading
 #sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"pyHegel"))
 
+
+import pyvisa
+rm = pyvisa.ResourceManager()
+print(rm.list_resources())
+
 t=time.time()
 print()
 print('Starting...')

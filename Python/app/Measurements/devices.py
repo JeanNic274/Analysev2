@@ -99,7 +99,7 @@ class DeviceManager:
                 return Fake_powermeter()
 
             from pyHegel.pyHegel import instruments
-            return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::0")
+            return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::INSTR")
 
         if name == "nanopositionner":
             if self.meas_mode == "fake":
