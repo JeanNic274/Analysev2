@@ -2853,24 +2853,24 @@ class UI_FilterWheel(DraggableFrame):
             self.btn_connect.blockSignals(False)
             
             self.btn_toggle_wlight.setChecked(False)
-            self.filter_wheel.setCurrentIndex(0)
+            # self.filter_wheel.setCurrentIndex(0)
             
-            self.filter_wheel_send_cmd('white_light')
-            self.filter_wheel_send_cmd('filterwheel')
+            # self.filter_wheel_send_cmd('white_light')
+            # self.filter_wheel_send_cmd('filterwheel')
             
-            notch_index = self.filter_notch.currentIndex()
-            if notch_index == 0:
-                notch_position = self.filter_notch.itemData(notch_index)
-                self.esp300_send_cmds(2, notch_position)
-            else:
-                self.filter_notch.setCurrentIndex(0)
+            # notch_index = self.filter_notch.currentIndex()
+            # if notch_index == 0:
+            #     notch_position = self.filter_notch.itemData(notch_index)
+            #     self.esp300_send_cmds(2, notch_position)
+            # else:
+            #     self.filter_notch.setCurrentIndex(0)
                 
-            det_path_index = self.detection_path.currentIndex()
-            if det_path_index == 0:
-                det_path_position = self.detection_path.itemData(det_path_index)
-                self.esp300_send_cmds(3, det_path_position)
-            else:
-                self.detection_path.setCurrentIndex(0)
+            # det_path_index = self.detection_path.currentIndex()
+            # if det_path_index == 0:
+            #     det_path_position = self.detection_path.itemData(det_path_index)
+            #     self.esp300_send_cmds(3, det_path_position)
+            # else:
+            #     self.detection_path.setCurrentIndex(0)
                                    
 class UI_PowerMeter(DraggableFrame):
     def __init__(self,main_window,key):

@@ -74,8 +74,8 @@ class DeviceManager:
         if name == "MH150":
             from Python.app.Measurements.detection import Handler_MH150
             
-            from Python.app.Measurements.Fake_instruments import Fake_MH150
-            return Handler_MH150(Fake_MH150())
+            # from Python.app.Measurements.Fake_instruments import Fake_MH150
+            # return Handler_MH150(Fake_MH150())
             if self.meas_mode == "fake":
                 from Python.app.Measurements.Fake_instruments import Fake_MH150
                 return Handler_MH150(Fake_MH150())
@@ -110,8 +110,6 @@ class DeviceManager:
             pm.configure(wl=407, p_auto=True, p_range=None, att=None)
             return pm
 
-            from pyHegel.pyHegel import instruments
-            return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::INSTR")
 
         if name == "nanopositionner":
             if self.meas_mode == "fake":
@@ -129,9 +127,8 @@ class DeviceManager:
 
         if name == "ESP300":
             if self.meas_mode == "fake":
-                pass
-            from Python.app.Measurements.Fake_instruments import Fake_ESP300
-            return Handler_ESP300(Fake_ESP300())
+                from Python.app.Measurements.Fake_instruments import Fake_ESP300
+                return Handler_ESP300(Fake_ESP300())
             
             rm = pyvisa.ResourceManager()
             device_visa = rm.open_resource("GPIB1::7::INSTR")
