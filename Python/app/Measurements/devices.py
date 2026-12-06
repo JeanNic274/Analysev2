@@ -99,7 +99,7 @@ class DeviceManager:
                 return Fake_powermeter()
 
             
-            pm = PM100Visa("USB0::0x1313::0x8079::P1005280::0")
+            pm = PM100Visa("USB0::0x1313::0x8079::P1005280::INSTR")
             pm.configure(wl=407, p_auto=True, p_range=None, att=None)
 
 
