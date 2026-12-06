@@ -3224,7 +3224,7 @@ class UI_PowerMeter(DraggableFrame):
             self.wavelength.blockSignals(False)
             
             self.range.blockSignals(True)
-            self.range.setText(f"Range: {power_range} W")
+            self.range.setText(f"Range: {power_range:.2E} W")
             self.range.blockSignals(False)
             
             self.attenuation.blockSignals(True)            
