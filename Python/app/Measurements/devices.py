@@ -12,8 +12,15 @@ from Python.app.Measurements.Fake_instruments import *
 temp_msg('starting pyHegel')
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
+  
+import os
+from ctypes import c_uint32, c_int16, c_bool, c_double, byref, create_string_buffer
 
+_DLL_DIR = r"C:\Program Files\IVI Foundation\VISA\Win64\Bin"
+if os.path.exists(_DLL_DIR):
+    os.add_dll_directory(_DLL_DIR)
 
+from ThorlabsPM100.TLPM import TLPM as _TLPMDriver, TLPM_ATTR_SET_VAL
 
 class DeviceManager:
     def __init__(self, meas_mode: str = "fake", status_callback=None):
@@ -281,51 +288,60 @@ class Scanner():
         else:
             raise Exception(f'Could not find detection for {self.name_detection}')
    
-   
-class PM100Visa(object):
-    def __init__(self, address, timeout_ms=5000):
-        import pyvisa
-        self._rm = pyvisa.ResourceManager()
-        self.inst = self._rm.open_resource(address)
-        self.inst.timeout = timeout_ms
-        try:
-            self.inst.clear()
-        except Exception:  # noqa: BLE001
-            pass
-        self.inst.write("CONF:POW")
+
+class PM100TLPM(object):
+    def __init__(self, address=None, timeout_ms=5000):
+        self.tlpm = _TLPMDriver()
+
+        if address is None:
+            device_count = c_uint32()
+            self.tlpm.findRsrc(byref(device_count))
+            if device_count.value == 0:
+                raise RuntimeError("No Thorlabs TLPM power meters found.")
+            rsrc_name = create_string_buffer(1024)
+            self.tlpm.getRsrcName(c_uint32(0), rsrc_name)
+            address = rsrc_name.value
+        elif isinstance(address, str):
+            address = address.encode("utf-8")
+
+        # Open connection: (resourceName, IDQuery=True, resetDevice=False)
+        self.tlpm.open(address, c_bool(True), c_bool(False))
+        
+        # Equivalent to CONF:POW (set power measurement unit to Watts: 0 = W, 1 = dBm)
+        self.tlpm.setPowerUnit(c_int16(0))
 
     def qfl_pm(self):
         return True
 
-    def write(self, cmd):
-        self.inst.write(cmd)
-
-    def query(self, cmd):
-        return self.inst.query(cmd).strip()
-
     def read_w(self):
-        return float(self.query("READ?"))
+        power = c_double()
+        self.tlpm.measPower(byref(power))
+        return float(power.value)
 
     def get_wavelength(self):
-        return float(self.query("SENS:CORR:WAV?"))
+        wl = c_double()
+        self.tlpm.getWavelength(c_int16(TLPM_ATTR_SET_VAL), byref(wl))
+        return float(wl.value)
 
     def set_wavelength(self, nm):
-        self.write("SENS:CORR:WAV %g" % float(nm))
+        self.tlpm.setWavelength(c_double(float(nm)))
 
     def configure(self, wl=None, p_auto=False, p_range=None, att=None):
         if wl is not None:
             self.set_wavelength(wl)
-        self.write("SENS:POW:RANG:AUTO %d" % (1 if p_auto else 0))
+
+        # 1 = Auto-range ON, 0 = Auto-range OFF (Manual)
+        self.tlpm.setPowerAutoRange(c_int16(1 if p_auto else 0))
+
         if not p_auto and p_range is not None:
-            self.write("SENS:POW:RANG %g" % float(p_range))
+            self.tlpm.setPowerRange(c_double(float(p_range)))
+
         if att is not None:
-            self.write("SENS:CORR %g" % float(att))
+            # Sets attenuation in dB (equivalent to SENS:CORR)
+            self.tlpm.setAttenuation(c_double(float(att)))
 
     def close(self):
         try:
-            self.inst.close()
-        finally:
-            try:
-                self._rm.close()
-            except Exception:  
-                pass
+            self.tlpm.close()
+        except Exception:
+            pass

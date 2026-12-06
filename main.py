@@ -3,32 +3,6 @@ import sys, os
 import threading
 #sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"pyHegel"))
 
-import pyvisa
-from ThorlabsPM100 import ThorlabsPM100
-
-rm = pyvisa.ResourceManager()
-inst = rm.open_resource(
-    'USB0::0x1313::0x8079::P1005280::INSTR',
-    read_termination='\n',
-    write_termination='\n',
-    timeout=1000,
-)
-power_meter = ThorlabsPM100(inst=inst)
-
-print('Power (W):', power_meter.read)
-
-t=time.time()
-print()
-print('Starting...')
-PYDEVD_DISABLE_FILE_VALIDATION=1
-def temp_msg(msg,newline=False,done = False):
-    if done:
-        sys.stdout.write("\r\033[K\033[F")
-        
-    sys.stdout.write(
-        f"\r\033[K{msg}" + ("\n" if newline else "")
-    )
-    sys.stdout.flush()
 
 temp_msg(f'------------------ loading 3rd party libs:  ----------------------',newline=True)
 
