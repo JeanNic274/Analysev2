@@ -98,6 +98,11 @@ class DeviceManager:
                 from Python.app.Measurements.Fake_instruments import Fake_laser
                 return Fake_powermeter()
 
+            
+            pm = PM100Visa("USB0::0x1313::0x8079::P1005280::0")
+            pm.configure(wl=407, p_auto=True, p_range=None, att=None)
+
+
             from pyHegel.pyHegel import instruments
             return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::INSTR")
 
@@ -277,3 +282,58 @@ class Scanner():
             raise Exception(f'Could not find detection for {self.name_detection}')
    
    
+class PM100Visa(object):
+    """
+    Thorlabs PM100 spoken to directly over VISA/SCPI (pyvisa), without
+    pyHegel. This is the default backend (config.PM1_BACKEND = "visa"):
+    pyHegel's asynchronous VISA instrument installs event handlers that can
+    take the whole Python process down when it runs outside a pyHegel console
+    (device server, control windows).
+    """
+
+    def __init__(self, address, timeout_ms=5000):
+        import pyvisa
+        self._rm = pyvisa.ResourceManager()
+        self.inst = self._rm.open_resource(address)
+        self.inst.timeout = timeout_ms
+        try:
+            self.inst.clear()
+        except Exception:  # noqa: BLE001
+            pass
+        self.inst.write("CONF:POW")
+
+    def qfl_pm(self):
+        return True
+
+    def write(self, cmd):
+        self.inst.write(cmd)
+
+    def query(self, cmd):
+        return self.inst.query(cmd).strip()
+
+    def read_w(self):
+        return float(self.query("READ?"))
+
+    def get_wavelength(self):
+        return float(self.query("SENS:CORR:WAV?"))
+
+    def set_wavelength(self, nm):
+        self.write("SENS:CORR:WAV %g" % float(nm))
+
+    def configure(self, wl=None, p_auto=False, p_range=None, att=None):
+        if wl is not None:
+            self.set_wavelength(wl)
+        self.write("SENS:POW:RANG:AUTO %d" % (1 if p_auto else 0))
+        if not p_auto and p_range is not None:
+            self.write("SENS:POW:RANG %g" % float(p_range))
+        if att is not None:
+            self.write("SENS:CORR %g" % float(att))
+
+    def close(self):
+        try:
+            self.inst.close()
+        finally:
+            try:
+                self._rm.close()
+            except Exception:  
+                pass
