@@ -99,7 +99,7 @@ class DeviceManager:
                 return Fake_powermeter()
 
             from pyHegel.pyHegel import instruments
-            return instruments.thorlabs.thorlabs_power_meter()
+            return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::0")
 
         if name == "nanopositionner":
             if self.meas_mode == "fake":
@@ -121,8 +121,11 @@ class DeviceManager:
                 return Handler_ESP300(Fake_ESP300())
             
             rm = pyvisa.ResourceManager()
+            print('rm ok')
             device_visa = rm.open_resource("GPIB1::7::INSTR")
+            print('open res ok')
             device_visa.timeout(5000)
+            print('timeout ok')
             return Handler_ESP300(device_visa)
         
         if name == "FilterWheel":
