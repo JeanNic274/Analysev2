@@ -6,7 +6,7 @@ import threading
 
 import pyvisa
 rm = pyvisa.ResourceManager()
-print(rm.list_resources())
+print(rm.list_resources('?*'))
 
 t=time.time()
 print()
