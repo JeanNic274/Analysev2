@@ -5,8 +5,10 @@ import threading
 
 
 import pyvisa
-rm = pyvisa.ResourceManager()
-print(rm.list_resources('?*'))
+rm = pyvisa.ResourceManager(r'C:\Windows\System32\visa64.dll')
+print(rm.list_resources())
+inst = rm.open_resource('USB0::0x1313::0x8079::P1005280::INSTR')
+print(inst.query('*IDN?'))
 
 t=time.time()
 print()
