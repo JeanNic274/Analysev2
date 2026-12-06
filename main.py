@@ -3,12 +3,19 @@ import sys, os
 import threading
 #sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"pyHegel"))
 
-
 import pyvisa
-rm = pyvisa.ResourceManager(r'C:\Windows\System32\visa64.dll')
-print(rm.list_resources())
-inst = rm.open_resource('USB0::0x1313::0x8079::P1005280::INSTR')
-print(inst.query('*IDN?'))
+from ThorlabsPM100 import ThorlabsPM100
+
+rm = pyvisa.ResourceManager()
+inst = rm.open_resource(
+    'USB0::0x1313::0x8079::P1005280::INSTR',
+    read_termination='\n',
+    write_termination='\n',
+    timeout=1000,
+)
+power_meter = ThorlabsPM100(inst=inst)
+
+print('Power (W):', power_meter.read)
 
 t=time.time()
 print()
