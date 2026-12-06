@@ -101,7 +101,7 @@ class DeviceManager:
             
             pm = PM100Visa("USB0::0x1313::0x8079::P1005280::INSTR")
             pm.configure(wl=407, p_auto=True, p_range=None, att=None)
-
+            return pm
 
             from pyHegel.pyHegel import instruments
             return instruments.thorlabs.thorlabs_power_meter("USB0::0x1313::0x8079::P1005280::INSTR")
@@ -283,14 +283,6 @@ class Scanner():
    
    
 class PM100Visa(object):
-    """
-    Thorlabs PM100 spoken to directly over VISA/SCPI (pyvisa), without
-    pyHegel. This is the default backend (config.PM1_BACKEND = "visa"):
-    pyHegel's asynchronous VISA instrument installs event handlers that can
-    take the whole Python process down when it runs outside a pyHegel console
-    (device server, control windows).
-    """
-
     def __init__(self, address, timeout_ms=5000):
         import pyvisa
         self._rm = pyvisa.ResourceManager()
