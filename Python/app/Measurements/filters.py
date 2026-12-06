@@ -51,7 +51,7 @@ class Handler_FilterWheel:
             15: "blocked",
         }
         
-    def close():
+    def close(self):
         return
 
 
