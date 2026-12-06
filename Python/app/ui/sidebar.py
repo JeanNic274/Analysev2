@@ -2820,9 +2820,14 @@ class UI_FilterWheel(DraggableFrame):
             self._send_cmd(drive, "IH2")
 
     def _seek_home_precise(self, drive):
+        
         self._send_cmd(drive, "SK")
         time.sleep(0.1)
-        self._send_cmd(drive, "VE10.0")
+        self._send_cmd(drive, "VE1.0")
+        self._send_cmd(drive, "SH6L")
+        time.sleep(0.1)
+        self._send_cmd(drive, "SP0")
+        time.sleep(0.01)
         
         while True:
             bits = self._send_cmd(drive, "IS").replace("IS=", "")
