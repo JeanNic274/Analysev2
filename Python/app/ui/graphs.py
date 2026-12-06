@@ -195,13 +195,10 @@ class BasePlot(QWidget):
 
     def _refresh(self):
         self.ax.relim()
-        # if not self.xlim:
-        self.ax.autoscale(enable=True, axis='x')
-        # if not self.ylim:
-        self.ax.autoscale(enable=True, axis='y')
+        self.ax.autoscale(enable=True, axis="x")
+        self.ax.autoscale(enable=True, axis="y")
         self.ax.autoscale_view()
-        self.canvas.draw()
-        self.canvas.flush_events()
+        self.canvas.draw_idle()
 
   
     def add_data(self,ydatas=[]):
@@ -272,7 +269,7 @@ class BaseMap(QWidget):
 
         self._pending_map_update = None
         self._map_update_timer = QTimer(self)
-        self._map_update_timer.setInterval(33)  # ~30 FPS
+        self._map_update_timer.setInterval(33)  # approx 30 fps
         self._map_update_timer.timeout.connect(
             self._flush_map_update
         )
@@ -467,14 +464,16 @@ class BaseMap(QWidget):
             self.data_min,
             self.data_max,
         )
-        self.slider.setValues({
+        values = {
             "#440154": self.data_min,
             "#21918c": self.data_min + 0.5 * (
                 self.data_max - self.data_min
             ),
             "#FDE725": self.data_max,
-        })
+        }
+        self.slider.setValues(values)
         self.slider.blockSignals(False)
+        self.slider_changed(values)
 
 
     def slider_changed(self,values_dict):
@@ -496,8 +495,9 @@ class BaseMap(QWidget):
 
         if self.colorbar is not None:
             self.colorbar.update_normal(self.image)
-
-        self.canvas.draw_idle()
+            
+        self.canvas.draw()
+        self._map_background = self.canvas.copy_from_bbox(self.ax.bbox)
         
 
 class SpectrometerGraph(QWidget):
@@ -535,93 +535,206 @@ class SpectrometerGraph(QWidget):
         self.main.graph_spectrometer = None
         event.accept()
          
-        
 class RateGraph(QWidget):
-    def __init__(self,main_window):
+    def __init__(self,main_window,parent,title="Rate Graph",ylabel="Counts",channels=(3, 4), total = True):
         super().__init__()
         self.main = main_window
-        self.setWindowTitle('Rate Graph')
-        
-        self.settings_path = os.path.join('data','settings', "settingsFileRateGraph.ini")
-        
-        self.values = {'Ch1. Count: ':0,'Ch1. Max: ':0,'Ch2. Count: ':0,'Ch2. Max: ':0,'Delta: ':0}
+        self.parent = parent
+        self.title = title
+        self.ylabel = ylabel
+        self.channels = tuple(channels)
+        self.setWindowTitle(title)
+        self.include_total = total
+
+        self.settings_path = os.path.join(
+            "data",
+            "settings",
+            "settingsFileRateGraph.ini",
+        )
+
+        self.values = {
+            f"Ch{i + 1}. Count: ": 0
+            for i in range(len(self.channels))
+        }
+        self.values.update({
+            f"Ch{i + 1}. Max: ": 0
+            for i in range(len(self.channels))
+        })
+        self.values["Total: "] = 0
+        self.values["Delta: "] = 0
         self.added_widgets = {}
-        
-        settings_obj = self.main.settings.value('RateGraph/windowGeometry',None)
-        
+
+        settings_obj = self.main.settings.value(
+            "RateGraph/windowGeometry",
+            None,
+        )
+
         if settings_obj is not None:
             self.restoreGeometry(settings_obj)
-            
+
         self.launch()
 
-    def launch(self): 
+    def launch(self):
         layout = QVBoxLayout(self)
+
+        buttons = ["axvline", "axhline", "clear"]
+        xlab, ylab = ("Time (s)", self.ylabel)
         
-        buttons = [ 'axvline', 'axhline', 'clear']
-        yaxis = 'count'
-        xlim = (420,550)
-        xlab,ylab = ('Time (s)', 'Counts')
-        self.graph = BasePlot(self,buttons = buttons, yaxis = yaxis, xlim = xlim, ylab = ylab, xlab = xlab,n_lines = 3)
-        
-        self.graph.lines[0].set_label('Ch. 1')
-        self.graph.lines[1].set_label('Ch. 2')
-        self.graph.lines[2].set_label('Total')
-        self.graph.ax.legend(loc= 'upper left')
-        
+        n_lines = len(self.channels)
+        if self.include_total:
+            n_lines += 1
+            
+        self.graph = BasePlot(
+            self,
+            buttons=buttons,
+            yaxis="count",
+            xlim=(420, 550),
+            ylab=ylab,
+            xlab=xlab,
+            n_lines=n_lines,
+        )
+
+        for index, channel in enumerate(self.channels):
+            self.graph.lines[index].set_label(f"Ch. {channel + 1}")
+
+        if self.include_total:
+            self.graph.lines[-1].set_label("Total")
+
+        self.graph.lines[-1].set_label("Total")
+        self.graph.ax.legend(loc="upper left")
+        self.graph.figure.suptitle(self.title)
+
         font = QtGui.QFont()
         font.setPointSize(14)
-        skip=True
-        for k,v in self.values.items():
-            label = QLabel(k+f" {v}")
-            label.setFrameShape(QFrame.StyledPanel)
-            label.setFixedHeight(35)
-            label.setFont(font)
-            self.graph.button_layout.addWidget(label)
-            self.added_widgets[k] = label
-            if not skip:
-                line =  QFrame()
-                line.setFrameShape(QFrame.HLine)
-                # line.setFrameShadow(QFrame.Sunken)
-                line.setStyleSheet(" border: 5px solid white ")
-                self.graph.button_layout.addWidget(line)
-                skip=True
-            else:
-                skip=False
-            
-        
-        self.label_ratio = QLabel('Ratio: '+f" {0}")
+
+        for index in range(len(self.channels)):
+            count_label = QLabel(
+                f"Ch{index + 1}. Count:  0"
+            )
+            count_label.setFrameShape(QFrame.StyledPanel)
+            count_label.setFixedHeight(35)
+            count_label.setFont(font)
+            self.graph.button_layout.addWidget(count_label)
+            self.added_widgets[f"Ch{index + 1}. Count: "] = count_label
+
+            max_label = QLabel(
+                f"Ch{index + 1}. Max:  0"
+            )
+            max_label.setFrameShape(QFrame.StyledPanel)
+            max_label.setFixedHeight(35)
+            max_label.setFont(font)
+            self.graph.button_layout.addWidget(max_label)
+            self.added_widgets[f"Ch{index + 1}. Max: "] = max_label
+
+        if len(self.channels) >= 2:
+            self.label_ratio = QLabel("Ratio: 0")
+        else:
+            self.label_ratio = QLabel("Ratio: N/A")
+
         self.label_ratio.setFrameShape(QFrame.StyledPanel)
         self.label_ratio.setFixedWidth(180)
         self.label_ratio.setFixedHeight(35)
         self.label_ratio.setFont(font)
         self.graph.button_layout.addWidget(self.label_ratio)
-        
-        self.graph._refresh()
-        
-        layout.addWidget(self.graph)
-        
-    def _update(self):
-        for k,v in self.values.items():
-            self.added_widgets[k].setText(k+f" {v:,}")
-        self.label_ratio.setText('Ratio: '+f"{self.values['Ch1. Count: ']/self.values['Ch2. Count: ']:.3g}")
-                
-        
-        
-    def add_data(self,value):
-        self.values['Ch1. Max: '] = max(value[0],self.values['Ch1. Max: '])
-        self.values['Ch2. Max: '] = max(value[1],self.values['Ch2. Max: '])
-        self.values['Ch1. Count: '] = value[0]
-        self.values['Ch2. Count: '] = value[1]
-        self.values['Delta: '] = value[1]-value[0]
-        self.graph.add_data(ydatas = value)
-        self._update()
-        
-    def closeEvent(self, event):
-        self.main.settings.setValue("RateGraph/windowGeometry", self.saveGeometry())
-        self.main.sidebar_measure.graph_rate_graph = None
-        self.main.sidebar_measure.UI_MH150.btn_rate_graph.setChecked(False)
-        event.accept()
 
+        self.graph._refresh()
+        layout.addWidget(self.graph)
+
+    def _update(self):
+        for key, value in self.values.items():
+            label = self.added_widgets.get(key)
+            if label is not None:
+                label.setText(f"{key}{value:.3e}")
+
+        if len(self.channels) >= 2:
+            first = self.values[
+                f"Ch1. Count: "
+            ]
+            second = self.values[
+                f"Ch2. Count: "
+            ]
+
+            if second:
+                ratio = first / second
+                self.label_ratio.setText(
+                    f"Ratio: {ratio:.3g}"
+                )
+            else:
+                self.label_ratio.setText("Ratio: inf")
+        else:
+            self.label_ratio.setText("Ratio: N/A")
+
+    def add_data(self, value):
+        if isinstance(value, (int, float, np.number)):
+            channel_values = (float(value),)
+        else:
+            value = tuple(float(item) for item in value)
+
+            if len(value) == len(self.channels):
+                # Already selected by countRates_channels(), for example:
+                # channels=(3, 4) -> (counts[3], counts[4])
+                channel_values = value
+
+            elif len(value) > len(self.channels):
+                # Full count array. Select using the actual channel indices.
+                channel_values = tuple(
+                    value[index]
+                    for index in self.channels
+                    if index < len(value)
+                )
+
+            else:
+                channel_values = value[:len(self.channels)]
+
+        while len(channel_values) < len(self.channels):
+            channel_values += (0.0,)
+
+        if len(channel_values) > len(self.channels):
+            channel_values = channel_values[:len(self.channels)]
+
+
+        for index, channel_value in enumerate(channel_values):
+            count_key = f"Ch{index + 1}. Count: "
+            max_key = f"Ch{index + 1}. Max: "
+
+            self.values[count_key] = channel_value
+            self.values[max_key] = max(
+                channel_value,
+                self.values[max_key],
+            )
+
+        graph_values = list(channel_values)
+
+        if self.include_total:
+            if isinstance(value, (int, float, np.number)):
+                total = float(sum(channel_values))
+            elif "total" not in locals():
+                total = float(sum(channel_values))
+
+            self.values["Total: "] = total
+            graph_values.append(total)
+
+        if len(channel_values) >= 2:
+            self.values["Delta: "] = (
+                channel_values[1] - channel_values[0]
+            )
+        else:
+            self.values["Delta: "] = 0.0
+
+        self.graph.add_data(ydatas=graph_values)
+        self._update()
+
+    def closeEvent(self, event):
+        self.main.settings.setValue(
+            "RateGraph/windowGeometry",
+            self.saveGeometry(),
+        )
+        if getattr(self,"parent") is not None:
+            try:
+                self.parent._graph_closed()
+            except Exception as e:
+                pass
+        event.accept()
 
 class ScanPlot1D(BasePlot):
     def __init__(self,main_window,axes, name = None):

@@ -3,8 +3,10 @@ import sys
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
+import pyvisa
 import Python.app.Measurements.Fake_instruments as FAKE
 from Python.app.Measurements.detection import Det_Andor, Handler_MH150
+from Python.app.Measurements.filters import Handler_ESP300, Handler_FilterWheel
 # from Python.app.Measurements.detection import start_apds, start_apds_trpl, start_spectro
 from Python.app.Measurements.Fake_instruments import *
 temp_msg('starting pyHegel')
@@ -19,6 +21,7 @@ class DeviceManager:
         self.status_callback = status_callback
         self.devices: Dict[str, Any] = {}
         self.implemented_devices = [
+            "FilterWheel",
             "MH150",
             "DAQ",
             "spectrometer",
@@ -26,7 +29,11 @@ class DeviceManager:
             "nanopositionner",
             "TaikoPDLM1",
             "ESP300",
+            "PM100A",
         ]
+
+        if meas_mode == "fake":
+            serial.Serial = FakeSerial
 
     def set_status(self, message: str):
         if self.status_callback is not None:
@@ -85,6 +92,14 @@ class DeviceManager:
 
             from pyHegel.pyHegel import instruments
             return instruments.picoQuant.PicoQuant_Taiko_PDL_M1()
+        
+        if name == "PM100A":
+            if self.meas_mode == "fake":
+                from Python.app.Measurements.Fake_instruments import Fake_laser
+                return Fake_powermeter()
+
+            from pyHegel.pyHegel import instruments
+            return instruments.thorlabs.thorlabs_power_meter()
 
         if name == "nanopositionner":
             if self.meas_mode == "fake":
@@ -101,8 +116,18 @@ class DeviceManager:
             return device
 
         if name == "ESP300":
-            from Python.app.Measurements.Fake_instruments import Fake_ESP300
-            return Fake_ESP300()
+            if self.meas_mode == "fake":
+                from Python.app.Measurements.Fake_instruments import Fake_ESP300
+                return Handler_ESP300(Fake_ESP300())
+            
+            rm = pyvisa.ResourceManager()
+            device_visa = rm.open_resource("GPIB1::7::INSTR")
+            device_visa.timeout(5000)
+            return Handler_ESP300(device_visa)
+        
+        if name == "FilterWheel":
+            return Handler_FilterWheel("COM4", 38400,15)
+        
         
         if name == "DAQ":
             if self.meas_mode == "fake" or self.meas_mode == "exp":
@@ -129,7 +154,6 @@ class DeviceManager:
 
         device = self.devices.get(name)
         if device is None:
-            print(f"{name} is not connected.")
             return
 
         try:
@@ -152,7 +176,6 @@ class DeviceManager:
     def disconnect_all_devices(self):
         print("Disconnecting all devices...")
         for name in self.implemented_devices:
-            print(f"Disconnecting {name}...")
             self.disconnect_device(name)
 
 
@@ -194,11 +217,12 @@ def close_device_all(sn=None, amc=None,showcmd=True, daq=None, t_ch1=None, t_ch2
 
 
 class Scanner():
-    def __init__(self, axes, detection, device = None):
+    def __init__(self, axes, detection, device = None,MH150_channels = (3,4)):
         self.axes = axes
         self.name_detection = detection[0]
         self.dev_detection = detection[1]
         self.NanoPos = device
+        self.MH150_channels = MH150_channels
         
     def move_fns(self):
         fns = {}
@@ -240,7 +264,7 @@ class Scanner():
     
     def meas_fns(self):
         if self.name_detection == 'MH150':
-            return self.dev_detection.countRates
+            return lambda : self.dev_detection.countRates_channels(channels =self.MH150_channels)
         elif self.name_detection == 'DAQ':
             print('DAQ WIP')
             raise NotImplementedError(f'Detection for {self.name_detection} is not implemented')

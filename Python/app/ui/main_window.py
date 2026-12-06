@@ -5,9 +5,16 @@ from datetime import date, datetime
 from pathlib import Path
 import os, signal, sys
 
-def temp_msg(msg):
-    sys.stdout.write(f'\r\033[K{msg}')
+def temp_msg(msg,newline=False,done = False):
+    if done:
+        sys.stdout.write("\r\033[K\033[F")
+        
+    sys.stdout.write(
+        f"\r\033[K{msg}" + ("\n" if newline else "")
+    )
     sys.stdout.flush()
+
+
 temp_msg('importing numpy')
 import numpy
 temp_msg('importing matplotlib')
@@ -32,29 +39,27 @@ temp_msg('importing PySide6')
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget
 from PySide6.QtGui import QGuiApplication, Qt
 from PySide6.QtCore import QSettings, QObject, QTimer, Signal, QThread
-sys.stdout.write('\r\033[K\033[F\033[K')
-print(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------')
-print()
 
+temp_msg(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------', newline=True,done=True)
 t=time.time()
 
-print(f'------------------ loading PlotArea:  ----------------------------',end = '\r')
+temp_msg(f'------------------ loading PlotArea:  ----------------------------', newline=True)
 from Python.app.ui.plot_area import PlotAreas
-sys.stdout.write('\r\033[K\033[F\033[K')
-print(f'------------------ loaded PlotArea:  {time.time()-t:.8f} ------------------')
+
+temp_msg(f'------------------ loaded PlotArea:  {time.time()-t:.8f} ------------------', newline=True,done=True)
 t=time.time()
 
-print(f'------------------ loading sidebar:   ----------------------------')
-print('', end='')
+temp_msg(f'------------------ loading sidebar:   ----------------------------', newline=True)
 from Python.app.ui.sidebar import SidebarView, SidebarMeasure
 from Python.app.Measurements.detection import Handler_MH150
-sys.stdout.write('\r\033[K\033[F\033[K')
-print(f'------------------ loaded sidebar:   {time.time()-t:.8f} ------------------')
+
+temp_msg(f'------------------ loaded sidebar:   {time.time()-t:.8f} ------------------', newline=True,done=True)
 
 t=time.time()
-print(f'------------------ loading toolbar:   ----------------------------',end = '\r')
+temp_msg(f'------------------ loading toolbar:   ----------------------------', newline=True)
 from Python.app.ui.toolbar import Toolbar
-print(f'------------------ loaded toolbar:   {time.time()-t:.8f} ------------------')
+
+temp_msg(f'------------------ loaded toolbar:   {time.time()-t:.8f} ------------------', newline=True,done=True)
 t=time.time()
 
 
@@ -215,15 +220,22 @@ class MainWindow(QMainWindow):
         )
     
     def closeEvent(self, event):
-        print(f'Closing Python.app. Runtime: {time.time()-t:.3f} s')
-        self.device_manager.disconnect_all_devices()
+        if self.measurement_mode_on:
+            self.device_manager.disconnect_all_devices()
+
         self.settings.setValue("main_window/windowGeometry", self.saveGeometry())
         self.settings.setValue("main_window/splitterSizes", self.layout.saveState())
         self.settings.sync()
-        QApplication.closeAllWindows()
-        time.sleep(0.5)
-        super().closeEvent(event)
-        os.kill(os.getpid(), signal.SIGINT)
+        app = QApplication.instance()
+        if app is not None:
+            for window in app.topLevelWidgets():
+                if window is not self:
+                    window.close()
+        print(
+            f"Closing Python.app. Runtime: {time.time()-t:.3f} s",
+            flush=True,
+        )
+        event.accept()
         
     def start_measurement_mode(self):
         if not self.measurement_mode_on:
@@ -250,6 +262,10 @@ class MainWindow(QMainWindow):
             self.sidebar_measure.UI_MH150.refresh_initial_values()
         if self.device_manager.devices.get("TaikoPDLM1") is not None:
             self.sidebar_measure.UI_Laser.refresh_initial_values()
+        if self.device_manager.devices.get("ESP300") is not None:
+            self.sidebar_measure.UI_FilterWheel.refresh_initial_values()
+        if self.device_manager.devices.get("PM100A") is not None:
+            self.sidebar_measure.UI_PowerMeter.refresh_initial_values()
 
 
 

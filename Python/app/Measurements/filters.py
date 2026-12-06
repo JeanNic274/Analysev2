@@ -2,181 +2,55 @@ import time
 import serial
 import pyvisa
 
-try: from pylablib.devices import Thorlabs
-except ImportError as e: print(e)
+# try: from pylablib.devices import Thorlabs
+# except ImportError as e: print(e)
 
 
 
 
-def set_filter_wheel(slot = None, offset =11.224,  home_first = False, apd_final_state = False, wlight_final_state = False, moveto = None):
+class Handler_ESP300:
+    def __init__(self,device_visa, move_timeout_s = 15, tolerance_mm = 0.01, filter_axis = 2, detection_axis = 3):
+        
+        self.device_visa = device_visa
+        self.move_timeout_s = move_timeout_s
+        self.tolerance_mm = tolerance_mm
+        self.filter_axis = filter_axis
+        self.detection_axis = detection_axis
+        
+        self.detector_positions = {'apd': 0.0, 'spectro': -49.0, 'camera': 47.5}
+        self.filter_positions = {'no-filter': -24.0, 'n405': 0.0, 'n533': 25.0}
     
-    ESP_address="GPIB1::7::INSTR"
-    
-    invalid_parameters = []
-    if slot == 15:
-        slot = 0.5
-        
-    if slot < 0 or slot > 14: 
-        invalid_parameters.append("slot"+str(slot))
-        return
-    target_steps = int(-(slot + offset) * 1400)
-    
-    try:
-        with serial.Serial(port='COM4', baudrate=38400, timeout=1) as drive:
-            power_whitelight(drive, False)
-            power_apds(drive, False)
-            
-            if home_first:
-                seek_home_precise(drive)
+    def close(self):
+        method = getattr(self.device_visa, "close", None)
+        if callable(method):
+            method()
 
-            send_cmd(drive, "VE1.0") 
-            send_cmd(drive, f"FP{target_steps}")
-            
-            time.sleep(0.2)
-            while True:
-                if "0009" in send_cmd(drive, "SC"): break
-                time.sleep(0.05)
-            
-            power_apds(drive, apd_final_state)
-            if not apd_final_state:
-                power_whitelight(drive, wlight_final_state)
-                
-    except serial.SerialException:
-        invalid_parameters.append("Error during serial communication")
-        
-    rm = pyvisa.ResourceManager()
-    esp = rm.open_resource(ESP_address)
-    
-    targets = {'0': "2PA-24", '1': "2PA0", '2': "2PA25"}
-    
-    if moveto in targets:
-        try:
-            esp.write(targets[moveto])
-            time.sleep(5)
-        except:
-            invalid_parameters.append("Error with esp moveto")
-            
-        
-    return invalid_parameters
+class Handler_FilterWheel:
+    def __init__(self,port,baudrate,timeout,offset = 11.224, steps = 1400 ):
+        self.port = port
+        self.baudrate = baudrate
+        self.timeout = timeout
+        self.offset = offset
+        self.steps = steps
+        self.filter_wheel = {
+            0:  "open",       
+            1:  "lp-420",
+            2:  "lp-550",
+            3:  "bp-590-5",      
+            4:  "bp-750-20",
+            5:  "bp-435-10",
+            6:  "bp-620-5",      
+            7:  "bp-630-5",
+            8:  "bp-650-5",      
+            9:  "lp-650",
+            10: "bp-450-20",
+            11: "bp-600-20",
+            12: "bp-650-20",
+            13: "bp-638-1.1",
+            14: "bp-560-5",
+            15: "blocked",
+        }
 
-
-
-
-def send_cmd(drive, command, delay=0.05):
-    """Sends a command and reads the response, with a small safety delay."""
-    drive.write(f"{command}\r".encode('ascii'))
-    time.sleep(delay)
-    return drive.read_until(b'\r').decode('ascii').strip()
-
-def power_apds(drive, state):
-    """Robust APD power toggle. Sends command twice to ensure it registers."""
-    cmd = "IL1" if state else "IH1"
-    send_cmd(drive, cmd)
-    time.sleep(0.1)
-    send_cmd(drive, cmd) # Double-send for hardware robustness
-
-def power_whitelight(drive, state):
-    """Toggles white light without accidentally triggering APD commands."""
-    if state:
-        send_cmd(drive, "IL2")
-    else:
-        send_cmd(drive, "IH2")
-
-def seek_home_precise(drive):
-    """Micro-steps to the sensor edge and sets it as absolute zero (SP0)."""
-    send_cmd(drive, "SK")
-    time.sleep(0.1)
-    send_cmd(drive, "VE10.0")
-    
-    while True:
-        bits = send_cmd(drive, "IS").replace("IS=", "")
-        if len(bits) >= 4 and bits[3] == '0':
-            break
-        send_cmd(drive, "DI10")
-        send_cmd(drive, "FL")
-        time.sleep(0.01)
-        
-    send_cmd(drive, "SP0")
-    time.sleep(0.1)
-
-def filterwheel(slot, offset=11.224, home_first=False, apd_final_state=False, wlight_final_state=False):
-    """Moves the filter wheel and returns a state dictionary."""
-    if slot < 0 or slot > 14:
-        return {"status": "Error", "msg": "Invalid slot"}
-        
-    target_steps = int(-(slot + offset) * 1400)
-    
-    try:
-        with serial.Serial(port='COM4', baudrate=38400, timeout=1) as drive:
-            # Power down sensitive equipment during move
-            power_whitelight(drive, False)
-            power_apds(drive, False)
-            
-            if home_first:
-                seek_home_precise(drive)
-
-            send_cmd(drive, "VE1.0") 
-            send_cmd(drive, f"FP{target_steps}")
-            
-            time.sleep(0.2)
-            while True:
-                if "0009" in send_cmd(drive, "SC", delay=0.1):
-                    break
-            
-            # Restore desired states after move
-            power_apds(drive, apd_final_state)
-            if not apd_final_state:
-                power_whitelight(drive, wlight_final_state)
-                
-            return {
-                "Slot": slot,
-                "APD_Power": "ON" if apd_final_state else "OFF",
-                "White_Light": "ON" if (wlight_final_state and not apd_final_state) else "OFF"
-            }
-            
-    except serial.SerialException as e:
-        print(f"Serial connection failed: {e}")
-        return {"Slot": "Unknown", "APD_Power": "Unknown", "White_Light": "Unknown"}
-
-def move_esp_axis(esp, axis, target_pos, axis_name, showcmd=False):
-    """Smart polling function that moves an axis and waits exactly until it arrives."""
-    try:
-        if showcmd:
-            print(f"{axis_name} axis moving to {target_pos}mm...")
-        
-        esp.write(f"{axis}PA{target_pos}")
-        
-        # Smart Polling Loop instead of time.sleep(5)
-        timeout = 15.0 
-        start_time = time.time()
-        pos_now = 0.0
-        
-        while time.time() - start_time < timeout:
-            response = esp.query(f"{axis}TP?").strip()
-            if response:
-                pos_now = float(response)
-                # If we are within 0.01mm of target, we have arrived
-                if abs(pos_now - target_pos) < 0.01:
-                    break
-            time.sleep(0.2) # Check 5 times a second
-            
-        if showcmd:
-            print(f"{axis_name} axis arrived at: {pos_now} mm")
-        return pos_now
-        
-    except Exception as e:
-        print(f"ESP communication error on {axis_name}: {e}")
-        return "Error"
-
-def detector_switch(esp, moveto='camera', showcmd=False):
-    targets = {'apd': 0.0, 'spectro': -49.0, 'camera': 47.5}
-    if moveto not in targets: return "Invalid"
-    return move_esp_axis(esp, axis=3, target_pos=targets[moveto], axis_name="Detection", showcmd=showcmd)
-
-def filter_switch(esp, moveto='no', showcmd=False):
-    targets = {'no': -24.0, 'n405': 0.0, 'n533': 25.0}
-    if moveto not in targets: return "Invalid"
-    return move_esp_axis(esp, axis=2, target_pos=targets[moveto], axis_name="Filter", showcmd=showcmd)
 
 
 def start_kdc(SN="27257399", kdc=None, force=True):

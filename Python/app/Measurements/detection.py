@@ -39,9 +39,18 @@ class Handler_MH150:
 
     def countRates(self):
         time.sleep(0.1)
-        counts = self.device.getCountRates()
-        # selected = [counts[i] for i in self.channels]
+        counts = tuple(self.device.getCountRates())
         return counts + (int(sum(counts)),)
+    
+    def countRates_channels(self, channels):
+        time.sleep(0.1)
+        counts = tuple(self.device.getCountRates())
+        total = int(sum(counts))
+
+        if isinstance(channels, int):
+            channels = (channels,)
+
+        return tuple(counts[index] for index in channels) + (total,)
 
     def startHistogram(self):
         if hasattr(self.device, "initDevice"):
@@ -77,6 +86,19 @@ class Det_Andor():
     def getSpectrumOnly(self):
         spectrum =  np.array(cmds.get(self.device.readval))
         return spectrum
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # def set_detection(state, home_first=False, apd_final_state=False, wlight_final_state=False, offset=11.224):

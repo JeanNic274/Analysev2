@@ -5,6 +5,8 @@ import sys
 import time
 import re
 import locale
+from collections import deque
+import traceback
 locale.setlocale(locale.LC_ALL, 'fr_FR.UTF-8')
 from datetime import datetime
 def temp_msg(msg):
@@ -13,6 +15,9 @@ def temp_msg(msg):
 
 temp_msg('importing numpy')
 import numpy as np
+
+temp_msg('importing serial')
+import serial
 
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import (
@@ -38,7 +43,7 @@ temp_msg('loading app processing funcs 6/8')
 from Python.app.Measurements.detection import Det_Andor, Handler_MH150
 from Python.app.Measurements.devices import Scanner
 temp_msg('loading app processing funcs 7/8')
-from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker
+from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker, VisaWorker
 
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
@@ -309,11 +314,27 @@ class SidebarMeasure(QScrollArea):
 
     def _build(self):
         
-        self.setStyleSheet(
-            """
-            QScrollArea { background-color: #121212 } 
-            """
-        )
+        self.setStyleSheet("""
+            QScrollBar:vertical {
+                background: transparent;
+                width: 12px;
+                margin: 2px 0px;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(160, 160, 160, 0.7);
+                min-height: 24px;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical:hover {
+                background: rgba(200, 200, 200, 0.9);
+                width: 12px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+                background: none;
+                height: 0px;
+            }
+        """)
         
         self.container = ReorderableContainer()
         self.layout = QVBoxLayout()
@@ -351,6 +372,9 @@ class SidebarMeasure(QScrollArea):
         
         self.UI_Laser = UI_Laser(self.main,'Laser')
         self.add_device_ui(self.UI_Laser)
+        
+        self.UI_PowerMeter = UI_PowerMeter(self.main,'PowerMeter')
+        self.add_device_ui(self.UI_PowerMeter)
         
         self.UI_FilterWheel = UI_FilterWheel(self.main,'FilterWheel')#check self.main
         self.add_device_ui(self.UI_FilterWheel)
@@ -395,6 +419,7 @@ class UI_MH150(DraggableFrame):
         layer0.addStretch()
         
         self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
         self.btn_connect.setStyleSheet("""
             QCheckBox, QCheckBox:disabled {
@@ -490,7 +515,7 @@ class UI_MH150(DraggableFrame):
                 
     def rate_graph_toggle(self,checked):
         if checked:
-            self.main.graph_rate_graph = RateGraph(self.main)
+            self.main.graph_rate_graph = RateGraph(self.main,parent = self,channels = (3,4))
             self.main.graph_rate_graph.show()
         else:
             if self.main.graph_rate_graph:
@@ -559,9 +584,16 @@ class UI_MH150(DraggableFrame):
     def _on_continuous_error(self, message):
         QMessageBox.critical(self, "Measurement error", message)
         self.btn_read_cont.setChecked(False)
+        
     def _clear_cont_refs(self):
         self._cont_thread = None
         self._cont_worker = None
+
+    def _graph_closed(self):
+        self.btn_rate_graph.blockSignals(True)
+        self.btn_rate_graph.setChecked(False)
+        self.btn_rate_graph.blockSignals(False)
+        self.main.graph_power_graph = None
 
     def refresh_initial_values(self):
         device_manager = getattr(
@@ -805,7 +837,6 @@ class UI_AndorSpectro(DraggableFrame):
     def _on_measure_error(self, message):
         QMessageBox.critical(self, "Comm. error", message)
         
-        
 class UI_Scan(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)
@@ -1013,30 +1044,41 @@ class UI_Scan(DraggableFrame):
         if scan_device is None or device is None: 
             raise ValueError(f"No nanopositionner or measurement device found. {scan_device}, {device}")
         
-        self.main.scanner = Scanner(axes,[self.qbox_scan_det.currentText(),device], device = scan_device)
+        try:
         
-        move_fns = self.main.scanner.move_fns()
-        measure_fn = self.main.scanner.meas_fns()
+            self.main.scanner = Scanner(axes,[self.qbox_scan_det.currentText(),device], device = scan_device)
+            
+            move_fns = self.main.scanner.move_fns()
+            measure_fn = self.main.scanner.meas_fns()
+            
+            missing = set(axes.keys()) - set(move_fns.keys()) # Check all scan axis ok
+            if missing:
+                raise ValueError(f"Missing move function for axes: {missing}")
         
-        missing = set(axes.keys()) - set(move_fns.keys()) # Check all scan axis ok
-        if missing:
-            raise ValueError(f"Missing move function for axes: {missing}")
+            meas_nb = self.main.meas_nb()
+            sess_nb=self.main.session_number
         
-        meas_nb = self.main.meas_nb()
-        sess_nb=self.main.session_number
-        
-        file_path = create_file_header(devices = [], meas_type = "Map Scan", sess_nb=sess_nb, meas_nb = meas_nb)
-        
-        self.graph_name =  time.strftime("%m/%d/%Y, %H:%M:%S")
-        if len(axes) == 1:
-            graph = ScanPlot1D(self.main,axes, name = self.graph_name)
-            self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting 1D sweep.")
-        else:
-            graph = ScanPlot2D(self.main,dict(list(axes.items())[:2]), name = self.graph_name)
-            self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting 2D scan.")
-        graph.show()
-        
-        self.main.graphs_scan[self.graph_name] = graph
+            file_path = create_file_header(devices = [], meas_type = "Map Scan", sess_nb=sess_nb, meas_nb = meas_nb)
+            
+            self.graph_name =  time.strftime("%m/%d/%Y, %H:%M:%S")
+            if len(axes) == 1:
+                graph = ScanPlot1D(self.main,axes, name = self.graph_name)
+                self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting 1D sweep.")
+            else:
+                graph = ScanPlot2D(self.main,dict(list(axes.items())[:2]), name = self.graph_name)
+                self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting 2D scan.")
+            graph.show()
+            
+            self.main.graphs_scan[self.graph_name] = graph
+        except Exception as e:
+            self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Scan could not start: {e}.")
+            self._on_scan_finished()
+            QMessageBox.warning(
+                self,
+                "Scan error",
+                f"Scan could not start: {e}.",
+            )
+            return
         
         self._scan_thread = QThread()
         self._scan_worker = ScanWorker(axes, move_fns, measure_fn, sess_nb=sess_nb, meas_nb = meas_nb, file_path = file_path, value_idx = value_idx, slice_idx = slice_idx,save_points = save_points,meas_names = meas_names)
@@ -1128,8 +1170,7 @@ class UI_Scan(DraggableFrame):
             worker = getattr(self, '_scan_worker')
             if worker is not None:
                 worker.request_stop()
-                
-        
+                   
 class UI_Laser(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)
@@ -1152,6 +1193,7 @@ class UI_Laser(DraggableFrame):
         
         
         self.is_error_checkbox = QCheckBox("Error")
+        self.is_error_checkbox.setLayoutDirection(Qt.RightToLeft)
         self.is_error_checkbox.setFixedSize(22, 22)
         self.is_error_checkbox.setEnabled(False)
         self.is_error_checkbox.setToolTip("Laser Driver Error Status")
@@ -1160,7 +1202,7 @@ class UI_Laser(DraggableFrame):
                 width: 12px;
                 height: 12px;
                 border-radius: 6px;
-                border: 1px solid #ff0000;
+                border: 1px solid #2e0b00;
                 background-color: #5c0000;
             }
 
@@ -1174,6 +1216,7 @@ class UI_Laser(DraggableFrame):
         layer0.addWidget(self.is_error_checkbox)
         
         self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
         self.btn_connect.setStyleSheet("""
             QCheckBox, QCheckBox:disabled {
@@ -1410,11 +1453,10 @@ class UI_Laser(DraggableFrame):
             self.qtext_laser_lh_wl.setText("WL: " + str(lh_wl) + " nm")
             self.qtext_laser_power_out.setText("Out: " + str(lh_power) + " mW")
             if is_error[0] != 0:
+                self.is_error_checkbox.setToolTip("Laser Driver Error Status: Code " + str(is_error[0]) + " - " + is_error[1])
                 self.is_error_checkbox.setChecked(True)
             else:
-                self.is_error_checkbox.setChecked(False)
-
-      
+                self.is_error_checkbox.setChecked(False)    
         
 class UI_NanoPos(DraggableFrame):
     def __init__(self, main_window, key):
@@ -1464,6 +1506,7 @@ class UI_NanoPos(DraggableFrame):
         header.addWidget(btn_move_pan)
         
         self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
         self.btn_connect.setStyleSheet("""
             QCheckBox, QCheckBox:disabled {
@@ -2429,8 +2472,13 @@ class UI_FilterWheel(DraggableFrame):
         super().__init__(key=key)
         self.main = main_window
         
-        self.setFrameShape(QFrame.StyledPanel)
+        self._esp300_queue = deque()
+        self._esp300_busy = False
+        self._esp300_thread = None
+        self._esp300_worker = None
         
+        self.setFrameShape(QFrame.StyledPanel)
+        self.axis_pos_labels = []
         self._build()
         
     def _build(self):
@@ -2438,14 +2486,42 @@ class UI_FilterWheel(DraggableFrame):
         self.layout.setSpacing(5)
         self.layout.setContentsMargins(5, 1, 5, 1)
         
-        self.layout.addWidget(QLabel('ESP300'))
         
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('FilterWheel'))
+        
+        layer0.addStretch()
+        
+        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
+        self.btn_connect.setToolTip("Connect/Disconnect")
+        self.btn_connect.setStyleSheet("""
+            QCheckBox, QCheckBox:disabled {
+                color: white;
+            }
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: #2E5D35;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #00C853;
+                background-color: #00C853;
+            }
+        """)
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        layer0.addWidget(self.btn_connect)
+        self.layout.addLayout(layer0)
         layer1 = QHBoxLayout()
         
         self.btn_toggle_apd = QPushButton('APD')        
         self.btn_toggle_apd.setStyleSheet("QPushButton:checked {background-color : red; color: black}")      
         self.btn_toggle_apd.setCheckable(True)
-        self.btn_toggle_apd.clicked.connect(self._on_change__set_filterwheel)
+        self.btn_toggle_apd.clicked.connect(lambda checked: self.filter_wheel_send_cmd(command = 'apd'))
         layer1.addWidget(self.btn_toggle_apd)
         
         layer1.addStretch()
@@ -2453,7 +2529,7 @@ class UI_FilterWheel(DraggableFrame):
         self.btn_toggle_wlight = QPushButton('Light')        
         self.btn_toggle_wlight.setCheckable(True)
         self.btn_toggle_wlight.setStyleSheet("QPushButton:checked {background-color : red; color: black}")      
-        self.btn_toggle_wlight.clicked.connect(self._on_change__set_filterwheel)
+        self.btn_toggle_wlight.clicked.connect(lambda checked: self.filter_wheel_send_cmd(command = 'white_light'))
         layer1.addWidget(self.btn_toggle_wlight)
         
         
@@ -2465,11 +2541,12 @@ class UI_FilterWheel(DraggableFrame):
         layer2.addWidget(QLabel('Filter Wheel: '))
         
         self.filter_wheel = MyQComboBox()        
-        
-        for v in config["Filters"].values():
-            self.filter_wheel.addItem(v)
+        self.filter_wheel.setMaxVisibleItems(16)
+        for k,v in config.items("Filters"):
+            self.filter_wheel.addItem(k,v)    
             
-        self.filter_wheel.currentIndexChanged.connect(self._on_change__set_filterwheel)
+            
+        self.filter_wheel.currentIndexChanged.connect(lambda : self.filter_wheel_send_cmd(command = 'filterwheel'))
         layer2.addWidget(self.filter_wheel)
         
         layer2.addStretch()
@@ -2480,45 +2557,625 @@ class UI_FilterWheel(DraggableFrame):
         
         self.filter_notch = MyQComboBox()        
         
-        for v in config["Notch"].values():
-            self.filter_notch.addItem(v)
+        for k,v in config.items("Notch"):
+            self.filter_notch.addItem(k,v)    
             
-        self.filter_notch.currentIndexChanged.connect(self._on_change__set_filterwheel)
+        self.filter_notch.currentIndexChanged.connect(lambda index : self.esp300_send_cmds(2,self.filter_notch.itemData(index)) if index != -1 else None)
         layer3.addWidget(self.filter_notch)
+        
+        filter_pos = QLabel("0.0")
+        filter_pos.setFixedWidth(50)
+        self.axis_pos_labels.append(filter_pos)
+        layer3.addWidget(filter_pos)
         layer3.addStretch()
+        
+        layer3.addWidget(QLabel('Detection: '))
+        self.detection_path = MyQComboBox()   
+        
+        for k,v in config.items("Detection"):
+            self.detection_path.addItem(k,v)     
+            
+        self.detection_path.currentIndexChanged.connect(lambda index : self.esp300_send_cmds(3,self.filter_notch.itemData(index)) if index != -1 else None)
+        layer3.addWidget(self.detection_path)
+        
+        detection_pos = QLabel("0.0")
+        detection_pos.setFixedWidth(50)
+        self.axis_pos_labels.append(detection_pos)
+        layer3.addWidget(detection_pos)
+        
         
         
         self.layout.addLayout(layer1)
         self.layout.addLayout(layer2)
         self.layout.addLayout(layer3)
         
-    def _on_change__set_filterwheel(self):
+
+    def connect_toggle(self, checked):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        try:
+            if checked:
+                device_manager.connect_device("ESP300")
+            else:
+                device_manager.disconnect_device("ESP300")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "ESP300 error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+            return
+
+    
+    def esp300_send_cmds(self,axis,target_pos):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("ESP300", None)
+        if device is None:
+            QMessageBox.warning(
+                self,
+                "ESP300 error",
+                "ESP300 not found.",
+            )
+            return
         
-        if self.btn_toggle_apd.isChecked() and self.btn_toggle_wlight.isChecked():
-            self.btn_toggle_apd.setChecked(False)
+        self._esp300_queue.append((device, axis, target_pos))
+        self._start_next_esp300_command()
+        
+    def _start_next_esp300_command(self):
+        if self._esp300_busy or not self._esp300_queue:
+            return
+        
+        device, axis, target_pos = self._esp300_queue.popleft()
+        self._esp300_busy = True
+        
+        self._esp300_thread = QThread()
+        self._esp300_worker = VisaWorker(
+            device.device_visa,
+            axis,
+            target_pos,
+        )
+        self._esp300_worker.moveToThread(self._esp300_thread)
+
+        self._esp300_thread.started.connect(self._esp300_worker.run)
+        self._esp300_worker.error.connect(self._on_error)
+        self._esp300_worker.curr_val.connect(lambda value, a=axis - 2:self._value_update(value, a))
+
+        self._esp300_worker.finished.connect(self._esp300_thread.quit)
+        self._esp300_worker.finished.connect(self._esp300_worker.deleteLater)
+        self._esp300_thread.finished.connect(self._esp300_thread.deleteLater)
+        self._esp300_thread.finished.connect(self._esp300_command_finished)
+
+        self._esp300_thread.start()
+        
+    def _esp300_command_finished(self):
+        self._esp300_busy = False
+        self._esp300_thread = None
+        self._esp300_worker = None
+        self._start_next_esp300_command()
+        
+    def _value_update(self,value,axis):
+        self.axis_pos_labels[axis].setText(f"{value:.2g}")
+    
+    def _on_error(self, messages):
+        QMessageBox.warning(self, f"ESP300 visa error", f"Error: {messages}")
+
+    def _clear_cont_refs(self):
+        self._cont_thread = None
+        self._cont_worker = None
+        
+    def filter_wheel_send_cmd(self,command):
+        device_manager = getattr(self.main,"device_manager",None)
+        if device_manager is None:
+            print("Device Manager not found")
+            print('Could not toggle power APDs')
+            return
+        
+        
+        device = device_manager.devices.get("FilterWheel", None)
+        if device is None:
+            QMessageBox.warning(
+                self,
+                "FilterWheel error",
+                "FilterWheel not found.",
+            )
+            return
+        
+        previous_apd = getattr(self, "_apd_state", False)
+        previous_light = getattr(self, "_white_light_state", False)
+        previous_filter = getattr(self, "_filter_wheel_index", 0)
+        
+        
+        try:
+            with serial.Serial(port=device.port, baudrate=device.baudrate, timeout=1) as ser:
+                if command == 'apd':
+                    self.power_apds(ser)
+                    self._apd_state = self.btn_toggle_apd.isChecked()
+                elif command == 'white_light':
+                    self.power_whitelight(ser)
+                    self._white_light_state = self.btn_toggle_wlight.isChecked()
+                elif command == "filterwheel":
+                    self.set_filterwheel(ser,device)
+                    self._filter_wheel_index = self.filter_wheel.currentIndex()
+        except Exception as e:
+            if command == "apd":
+                self.btn_toggle_apd.blockSignals(True)
+                self.btn_toggle_apd.setChecked(previous_apd)
+                self.btn_toggle_apd.blockSignals(False)
+                self._apd_state = previous_apd
+
+            elif command == "white_light":
+                self.btn_toggle_wlight.blockSignals(True)
+                self.btn_toggle_wlight.setChecked(previous_light)
+                self.btn_toggle_wlight.blockSignals(False)
+                self._white_light_state = previous_light
+
+            elif command == "filterwheel":
+                self.filter_wheel.blockSignals(True)
+                self.filter_wheel.setCurrentIndex(previous_filter)
+                self.filter_wheel.blockSignals(False)
+                self._filter_wheel_index = previous_filter
+
+            print(f"Serial communication for command {command} failed with error: {e}")
+        
+        
+    def power_apds(self,ser):
+        if self.btn_toggle_apd.isChecked():
+            if self.btn_toggle_wlight.isChecked():
+                QMessageBox.warning(
+                    self,
+                    "APD error",
+                    "Cannot power on APDs when white light is on.",
+                )
+                raise ValueError("APD supply cannot be on when white light is on")
+        
+        self._power_whitelight(ser,False)
+        time.sleep(0.1)
+        self._power_apds(ser, self.btn_toggle_apd.isChecked())
+        
+        return
+    
+    def power_whitelight(self,ser):
+        if self.btn_toggle_apd.isChecked():
+            if self.btn_toggle_wlight.isChecked():
+                QMessageBox.warning(
+                    self,
+                    "White light error",
+                    "Cannot power on white light when APDs are on.",
+                )
+                raise ValueError("White light supply cannot be on when APDs are on")
+        
+        self._power_apds(ser,False)
+        time.sleep(0.1)
+        self._power_whitelight(ser, self.btn_toggle_wlight.isChecked())
+        
+        return
+        
+
+    def set_filterwheel(self,ser,device):
+        if self.btn_toggle_apd.isChecked():
+            QMessageBox.warning(
+                self,
+                "Filter Wheel error",
+                "Cannot change filterwheel slot when APDs are on.",
+            )
+            raise ValueError("Cannot change filterwheel slot when APDs are on.")
+        
+        
+        slot = int(self.filter_wheel.currentIndex())
+        def _wait_motion_complete(timeout_s):
+            t0 = time.time()
+            silent = 0
+            while time.time() - t0 < timeout_s:
+                resp = self._send_cmd(ser, "SC", delay=0.1)
+                if "0009" in resp:
+                    return True
+                silent = silent + 1 if not resp else 0
+                if silent >= 20:
+                    raise TimeoutError("Filter wheel driver stopped responding.")
+            raise TimeoutError("Filter wheel motion did not complete within %.0f s." % timeout_s)
+        
+        slot = int(slot)
+        if slot == 15:
+            slot = 0.5
+        if not 0 <= slot <= 14:
+            raise ValueError("Invalid wheel slot: %r (must be 0-14)" % slot)
+        offset = device.offset
+        target_steps = int(-(slot + offset) * device.steps)
+        
+        self._power_apds(ser,False)
+        time.sleep(0.1)
+        self._seek_home_precise(ser)
+        self._send_cmd(ser, "VE1.0")
+        self._send_cmd(ser, "FP%d" % target_steps)
+        time.sleep(0.2)
+        _wait_motion_complete(device.timeout)
+                
+
+    
+    def _send_cmd(self, drive, command, delay=0.05):
+        drive.write(f"{command}\r".encode('ascii'))
+        time.sleep(delay)
+        return drive.read_until(b'\r').decode('ascii').strip()
+
+    def _power_apds(self, drive, state):
+        cmd = "IL1" if state else "IH1"
+        self._send_cmd(drive, cmd)
+        time.sleep(0.1)
+        self._send_cmd(drive, cmd) 
+
+    def _power_whitelight(self, drive, state):
+        if state:
+            self._send_cmd(drive, "IL2")
+        else:
+            self._send_cmd(drive, "IH2")
+
+    def _seek_home_precise(self, drive):
+        self._send_cmd(drive, "SK")
+        time.sleep(0.1)
+        self._send_cmd(drive, "VE10.0")
+        
+        while True:
+            bits = self._send_cmd(drive, "IS").replace("IS=", "")
+            if len(bits) >= 4 and bits[3] == '0':
+                break
+            self._send_cmd(drive, "DI10")
+            self._send_cmd(drive, "FL")
+            time.sleep(0.01)
+            
+        self._send_cmd(drive, "SP0")
+        time.sleep(0.1)
+
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("ESP300")
+        if device is not None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(True)
+            self.btn_connect.blockSignals(False)
+            
             self.btn_toggle_wlight.setChecked(False)
+            self.filter_wheel.setCurrentIndex(0)
+            
+            self.filter_wheel_send_cmd('white_light')
+            self.filter_wheel_send_cmd('filterwheel')
+            
+            notch_index = self.filter_notch.currentIndex()
+            if notch_index == 0:
+                notch_position = self.filter_notch.itemData(notch_index)
+                self.esp300_send_cmds(2, notch_position)
+            else:
+                self.filter_notch.setCurrentIndex(0)
+                
+            det_path_index = self.detection_path.currentIndex()
+            if det_path_index == 0:
+                det_path_position = self.detection_path.itemData(det_path_index)
+                self.esp300_send_cmds(3, det_path_position)
+            else:
+                self.detection_path.setCurrentIndex(0)
+                
+                   
+class UI_PowerMeter(DraggableFrame):
+    def __init__(self,main_window,key):
+        super().__init__(key=key)
+        self.main = main_window
+        
+        self.setFrameShape(QFrame.StyledPanel)
+        
+        
+        self._build()
+        
+    def _build(self):
+        self.layout = QVBoxLayout(self)
+        self.layout.setSpacing(5)
+        self.layout.setContentsMargins(5, 1, 5, 1)
+        
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('Thorlabs PM100A'))
+        
+        layer0.addStretch()
+        
+        
+        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
+        self.btn_connect.setToolTip("Connect/Disconnect")
+        self.btn_connect.setStyleSheet("""
+            QCheckBox, QCheckBox:disabled {
+                color: white;
+            }
+            QCheckBox::indicator {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: #2E5D35;
+            }
+
+            QCheckBox::indicator:checked {
+                border: 1px solid #00C853;
+                background-color: #00C853;
+            }
+        """)
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        layer0.addWidget(self.btn_connect)
+        self.layout.addLayout(layer0)
+
+        layer1 = QHBoxLayout()
+        
+        self.wavelength = RevertableLineEdit()       
+        self.wavelength.editingFinished.connect(self._set_powermeter)
+        self.wavelength.setFixedWidth(50)
+        
+        
+        self.range = QLabel('Range: ------ W')
+        
+        self.btn_autorange = QPushButton('Autorange')        
+        self.btn_autorange.setCheckable(True)
+        self.btn_autorange.setStyleSheet("QPushButton:checked {background-color : green; color: black}")      
+        self.btn_autorange.toggled.connect(self._set_powermeter)
+        
+        
+        
+        layer2 = QHBoxLayout()
+        
+        self.power = QLabel('Power: ------ W')
+      
+
+        self.btn_update = QPushButton('Update')        
+        self.btn_update.clicked.connect(self.refresh_initial_values)
+        
+        self.attenuation = LabeledLineEdit("Attenuation")       
+        self.attenuation.line_edit.editingFinished.connect(self._set_powermeter)
+        
+        self.btn_read_cont = QCheckBox("Cont.")
+        self.btn_read_cont.toggled.connect(self.on_continuous_toggled)
+
+        self.btn_power_graph = QCheckBox("Graph")
+        self.btn_power_graph.toggled.connect(self.power_graph_toggle)
+
+        
+        
+        
+        layer1.addWidget(QLabel('WL: '))
+        layer1.addWidget(self.wavelength)
+        layer1.addWidget(QLabel('nm'))
+
+        layer1.addStretch()
+        layer1.addWidget(self.btn_autorange)
+        layer1.addWidget(self.range)
+        layer1.addStretch()
+
+
+        
+        layer2.addWidget(self.power)
+        layer2.addWidget(self.btn_update)
+
+        layer2.addWidget(self.btn_read_cont)
+        layer2.addWidget(self.btn_power_graph)
+        
+        layer2.addStretch()
+        
+        layer2.addWidget(self.attenuation)
+        
+
+        self.layout.addLayout(layer1)
+        self.layout.addLayout(layer2)
+        
+
+    def connect_toggle(self, checked):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+
+        try:
+            if checked:
+                device_manager.connect_device("PM100A")
+                self.refresh_initial_values()
+            else:
+                self.btn_read_cont.blockSignals(True)
+                self.btn_read_cont.setChecked(False)
+                self.btn_read_cont.blockSignals(False)
+
+                self._stop_continuous_read()
+                device_manager.disconnect_device("PM100A")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "PM100A error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+
+    def on_continuous_toggled(self, checked):
+        if checked:
+            self._start_continuous_read()
+            if getattr(self.main, "graph_power_graph", None):
+                self.main.graph_power_graph.graph.resume()
+        else:
+            self._stop_continuous_read()
+            if getattr(self.main, "graph_power_graph", None):
+                self.main.graph_power_graph.graph.pause()
+
+    def power_graph_toggle(self, checked):
+        if checked:
+            self.main.graph_power_graph = RateGraph(self.main,parent = self,title="PM100A Power",ylabel="Power (W)",channels = (0,), total = False)
+            self.main.graph_power_graph.show()
+        else:
+            if getattr(self.main, "graph_power_graph", None):
+                self.main.graph_power_graph.close()
+                self.main.graph_power_graph = None
+
+    def read_power_only(self, device=None):
+        """Read only the PM100A power value."""
+        if device is None:
+            raise RuntimeError(
+                "PM100A is not connected."
+            )
+
+        if hasattr(device, "read_power"):
+            return float(device.read_power())
+
+        return float(cmds.get(device.readval))
+
+    def _start_continuous_read(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+
+        if device_manager is None:
+            return
+
+        device = device_manager.devices.get(
+            "PM100A",
+            None,
+        )
+
+        if device is None:
+            QMessageBox.warning(
+                self,
+                "PM100A error",
+                "PM100A not found.",
+            )
+            self.btn_read_cont.blockSignals(True)
+            self.btn_read_cont.setChecked(False)
+            self.btn_read_cont.blockSignals(False)
+            return
+
+        if (
+            hasattr(self, "_cont_thread")
+            and self._cont_thread is not None
+            and self._cont_thread.isRunning()
+        ):
+            return
+
+        self._cont_thread = QThread()
+        self._cont_worker = ContinuousReadWorker(
+            lambda: self.read_power_only(device),
+            interval_ms=500,
+        )
+        self._cont_worker.moveToThread(self._cont_thread)
+
+        self._cont_thread.started.connect(self._cont_worker.run)
+        self._cont_worker.reading.connect(self._on_continuous_reading)
+        self._cont_worker.error.connect(self._on_continuous_error)
+
+        self._cont_worker.finished.connect(self._cont_thread.quit)
+        self._cont_worker.finished.connect(self._cont_worker.deleteLater)
+        self._cont_thread.finished.connect(self._cont_thread.deleteLater)
+        self._cont_thread.finished.connect(self._clear_cont_refs)
+
+        self._cont_thread.start()
+
+    def _stop_continuous_read(self):
+        worker = getattr(
+            self,
+            "_cont_worker",
+            None,
+        )
+
+        if worker is not None:
+            worker.stop()
+
+    def _on_continuous_reading(self, value):
+        power = float(value)
+        self.power.setText(
+            f"Power: {power:.2e} W"
+        )
+
+        graph = getattr(
+            self.main,
+            "graph_power_graph",
+            None,
+        )
+
+        if (
+            self.btn_power_graph.isChecked()
+            and graph is not None
+        ):
+            graph.add_data(power)
+
+    def _on_continuous_error(self, message):
+        QMessageBox.critical(
+            self,
+            "PM100A read error",
+            message,
+        )
+
+        self.btn_read_cont.blockSignals(True)
+        self.btn_read_cont.setChecked(False)
+        self.btn_read_cont.blockSignals(False)
+
+    def _clear_cont_refs(self):
+        self._cont_thread = None
+        self._cont_worker = None
+        
+    def _graph_closed(self):
+        self.btn_power_graph.blockSignals(True)
+        self.btn_power_graph.setChecked(False)
+        self.btn_power_graph.blockSignals(False)
+
+        self.main.graph_power_graph = None
+        
+        
+    def _set_powermeter(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("PM100A", None)
+        if device is None:
+            QMessageBox.warning(
+                self,
+                "PM100A error",
+                "PM100A not found.",
+            )
+            return
         
         self._thread = QThread()
-        self._worker = CommWorker(self.main.main.device_ESP300,self._set_filterwheel)
+        self._worker = CommWorker(device,self.set_powermeter)
         self._worker.moveToThread(self._thread)
 
         self._worker.kwargs = {
-                                  "apd_final_state"     : self.btn_toggle_apd.isChecked(),
-                                  "wlight_final_state"  : self.btn_toggle_wlight.isChecked(),
-                                  "slot"                : self.filter_wheel.currentIndex(), 
-                                  "moveto"              : self.filter_notch.currentIndex()
+                                  "wavelength"  : self.wavelength.text(),
+                                  "user_attenuation"      : self.attenuation.text(), 
+                                  "power_auto_range"      : self.btn_autorange.isChecked()
                                   }
 
         self._thread.started.connect(self._worker.run)
         self._worker.error.connect(self._on_measure_error)
         self._worker.value_error.connect(self._on_value_error)
 
-        # cleanup when done
+        self._worker.finished.connect(self.refresh_initial_values)
+        
         self._worker.finished.connect(self._thread.quit)
         self._worker.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._thread.deleteLater)
 
         self._thread.start()
+
+        
 
     def _on_value_error(self, messages):
         for value in messages:
@@ -2527,7 +3184,74 @@ class UI_FilterWheel(DraggableFrame):
     def _on_measure_error(self, message):
         QMessageBox.critical(self, "Comm. error", message)
         
-    def _set_filterwheel(self,**kwargs):
-        print(kwargs)
-        return []
+    def set_powermeter(self,device = None, wavelength = None,  user_attenuation = None, power_auto_range = None):
+        invalid_parameters = []
+        if device is None:
+            raise RuntimeError("Device is not connected. Cannot set powermeter parameters.")
+        
+        if wavelength is not None:
+            try:
+                wl = float(wavelength)
+                cmds.set(device.wavelength, wl)
+            except ValueError:
+                invalid_parameters.append('wavelength '+wavelength)
+                
+        if power_auto_range is not None:
+            cmds.set(device.power_auto_range, power_auto_range)
+                
+        if user_attenuation is not None:
+            try:
+                user_att = float(user_attenuation)
+                cmds.set(device.user_attenuation, user_att)
+            except ValueError:
+                invalid_parameters.append('user_attenuation '+user_attenuation)
+             
+        return invalid_parameters
+    
+    def get_powermeter(self,device = None):
+        if device is None:
+            raise RuntimeError("Device is not connected. Cannot get laser parameters.")
+        
+        user_attenuation = cmds.get(device.user_attenuation)
+        wavelength = cmds.get(device.wavelength)
+        power_auto_range = cmds.get(device.power_auto_range)
+        power_range = cmds.get(device.power_range)
+        readval = cmds.get(device.readval)
+        
+        return user_attenuation, wavelength, power_auto_range, power_range, readval
 
+
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("PM100A")
+        if device is not None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(True)
+            self.btn_connect.blockSignals(False)
+            user_attenuation, wavelength, power_auto_range, power_range, readval = self.get_powermeter(device)
+            
+            self.btn_autorange.blockSignals(True)
+            self.btn_autorange.setChecked(power_auto_range)
+            self.btn_autorange.blockSignals(False)
+            
+            self.wavelength.blockSignals(True)
+            self.wavelength.setText(str(wavelength))
+            self.wavelength.blockSignals(False)
+            
+            self.range.blockSignals(True)
+            self.range.setText(f"Range: {power_range} W")
+            self.range.blockSignals(False)
+            
+            self.attenuation.blockSignals(True)            
+            self.attenuation.line_edit.setText(str(user_attenuation))
+            self.attenuation.blockSignals(False)
+            
+            
+            self.power.setText(f"Power: {readval:.2E} W")
+                
+    
+    

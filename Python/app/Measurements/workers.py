@@ -289,7 +289,46 @@ class SetParamWorker(QObject):
         finally:
             self.finished.emit()
             
-            
+
+
+class VisaWorker(QObject):
+    finished = Signal()  
+    curr_val = Signal(float)
+    error = Signal(str)
+    
+    def __init__(self, device, axis, target_pos, tolerance_mm=0.01, move_timeout_s=10):
+        super().__init__()
+        self.device = device
+        self.axis = axis
+        self.target_pos = float(target_pos)
+        self.tolerance_mm = tolerance_mm
+        self.move_timeout_s = move_timeout_s
+        self.kwargs = {}
+
+    def run(self):
+        try:
+            t0 = time.time()
+            self.device.write(f"{self.axis}PA{self.target_pos}")
+            pos_now = None
+            while time.time() - t0 < self.move_timeout_s:
+                resp = self.device.query(f"{self.axis}TP?").strip()
+                if resp:
+                    pos_now = float(resp)
+                    if abs(pos_now - self.target_pos) < self.tolerance_mm:
+                        self.curr_val.emit(pos_now)
+                        return
+                time.sleep(0.15)
+            print(f"Axis {self.axis} did not reach {self.target_pos} mm within {self.move_timeout_s:.0f} s (last: {pos_now} mm)")
+            self.curr_val.emit(pos_now)
+        except Exception as e:  # noqa: BLE001
+            print(f"ESP communication error on axis {self.axis}: {e}")
+            traceback.print_exc()
+            self.error.emit(str(e))
+        finally:
+            self.finished.emit() 
+        
+
+    
             
 class SciPyLoader(QObject):
     loaded = Signal(object)

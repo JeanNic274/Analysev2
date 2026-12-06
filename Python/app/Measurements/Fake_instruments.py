@@ -4,6 +4,7 @@ import time
 import numpy as np
 import sys
 import threading
+import re
 
 
 class Fake_laser():
@@ -20,6 +21,7 @@ class Fake_laser():
     
     def get_error(self):
         return (0,"")
+        return (1,"Not connected")
 
     def set(self, *value, **kwarg):
         return self.set(*value, **kwarg)
@@ -27,6 +29,108 @@ class Fake_laser():
     def get(self, *args, **kwarg):
         return self.get(*args, **kwarg)
 
+
+
+class Fake_powermeter:
+    def __init__(self):
+        self.user_attenuation = FakeParameter(
+            "user_attenuation",
+            initial=0.0,
+        )
+        self.wavelength = FakeParameter(
+            "wavelength",
+            initial=407.0,
+        )
+        self.power_auto_range = FakeParameter(
+            "power_auto_range",
+            initial=True,
+        )
+        self.power_range = FakeParameter(
+            "power_range",
+            initial=0.001,
+        )
+        self.readval = FakeParameter(
+            "readval",
+            initial=0.001,
+        )
+
+        self.sensor_idn = FakeParameter(
+            "sensor_idn",
+            initial="Fake Thorlabs PM100A Sensor",
+        )
+        self.configuration = FakeParameter(
+            "configuration",
+            initial="POW",
+        )
+        self.filter = FakeParameter(
+            "filter",
+            initial=False,
+        )
+        self.average = FakeParameter(
+            "average",
+            initial=10,
+        )
+
+        self._noise_level = 0.00002
+        self._base_power = 0.001
+        self._connected = True
+
+    def get_error(self):
+        if not self._connected:
+            return (1, "Not connected")
+
+        return (0, "")
+
+    def read_power(self):
+        import time
+        import numpy as np
+
+        attenuation_db = float(
+            self.user_attenuation.get()
+        )
+        attenuation = 10.0 ** (-attenuation_db / 10.0)
+        wavelength_factor = 1.0 - (
+            abs(
+                float(self.wavelength.get()) - 407.0
+            ) / 1000.0
+        )
+
+        power = (
+            self._base_power
+            * wavelength_factor
+            * attenuation
+            * np.random.normal(
+                1.0,
+                self._noise_level,
+            )
+        )
+
+        power = max(0.0, float(power))
+
+        if bool(self.power_auto_range.get()):
+            available_ranges = (
+                1e-6,
+                1e-5,
+                1e-4,
+                1e-3,
+                1e-2,
+                1e-1,
+                1.0,
+            )
+
+            for power_range in available_ranges:
+                if power <= power_range:
+                    self.power_range.set(power_range)
+                    break
+
+        self.readval.set(power)
+        time.sleep(0.01)
+        return power
+
+    def close(self):
+        self._connected = False
+        print("[FAKE] Closing Fake_powermeter")
+        return True
 
 
 class Fake_spectrometer():
@@ -57,11 +161,119 @@ class Fake_MH150():
     
     
     
-class Fake_ESP300():
+class Fake_ESP300:
     def __init__(self):
-        pass
-    
-    
+        self.timeout = 5000
+        self.positions = {1: 0.0, 2: 0.0, 3: 0.0}
+        self.targets = {1: 0.0, 2: 0.0, 3: 0.0}
+        self.start_positions = {1: 0.0, 2: 0.0, 3: 0.0}
+        self.move_started = {1: None, 2: None, 3: None}
+        self.move_duration = 1.5
+        self._moving = set()
+        self.lock = threading.Lock()
+
+    def write(self, command):
+        command = str(command).strip()
+        print(f"[FAKE ESP300] write: {command!r}")
+
+        match = re.match(r"^\s*(\d+)\s*PA\s*(-?[0-9.]+)", command)
+        if not match:
+            # ESP300 commands may also arrive with a different spelling.
+            match = re.match(r"^\s*(\d+)\s*PA\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))",
+                             command)
+
+        if match:
+            axis = int(match.group(1))
+            target = float(match.group(2))
+
+            with self.lock:
+                self.start_positions[axis] = self.positions.get(axis, 0.0)
+                self.targets[axis] = target
+                self.move_started[axis] = time.monotonic()
+                self._moving.add(axis)
+
+            print(
+                f"[FAKE ESP300] Axis {axis} "
+                f"moving from {self.start_positions[axis]:.3f} "
+                f"to {target:.3f} mm"
+            )
+            return len(command)
+
+        motor_match = re.match(r"^\s*(\d+)\s*MO", command)
+        if motor_match:
+            axis = int(motor_match.group(1))
+            print(f"[FAKE ESP300] Axis {axis} motor command")
+            return len(command)
+
+        print(f"[FAKE ESP300] Unknown command: {command}")
+        return len(command)
+
+    def _update_position(self, axis):
+        """Update one position. Call only while holding self.lock."""
+        target = self.targets.get(axis, 0.0)
+        started = self.move_started.get(axis)
+
+        if started is None:
+            return self.positions.get(axis, 0.0)
+
+        elapsed = time.monotonic() - started
+        progress = min(max(elapsed / self.move_duration, 0.0), 1.0)
+
+        start = self.start_positions.get(axis, self.positions.get(axis, 0.0))
+        position = start + (target - start) * progress
+        self.positions[axis] = position
+
+        if progress >= 1.0:
+            self.positions[axis] = target
+            self.move_started[axis] = None
+            self._moving.discard(axis)
+
+            print(
+                f"[FAKE ESP300] Axis {axis} "
+                f"reached {target:.3f} mm"
+            )
+
+        return self.positions[axis]
+
+    def query(self, command):
+        command = str(command).strip()
+
+        if "*IDN?" in command:
+            return "Fake Newport ESP300"
+
+        match = re.match(r"^\s*(\d+)\s*TP", command)
+        if match:
+            axis = int(match.group(1))
+            with self.lock:
+                position = self._update_position(axis)
+            return f"{position:.6f}"
+
+        match = re.match(r"^\s*(\d+)\s*TS", command)
+        if match:
+            axis = int(match.group(1))
+            with self.lock:
+                self._update_position(axis)
+                moving = axis in self._moving
+            return "1" if moving else "0"
+
+        return "0"
+
+    def move_absolute(self, axis, position):
+        axis = int(axis)
+        position = float(position)
+
+        with self.lock:
+            self.start_positions[axis] = self.positions.get(axis, 0.0)
+            self.targets[axis] = position
+            self.move_started[axis] = time.monotonic()
+            self._moving.add(axis)
+
+        print(
+            f"[FAKE ESP300] Axis {axis} "
+            f"moving from {self.start_positions[axis]:.3f} "
+            f"to {position:.3f} mm"
+        )
+        return position
     
 class Fake_NanoPositionner:
     def __init__(self):
@@ -236,8 +448,7 @@ class control_nano:
     def getPositionsAndVoltages(self):
         with self.lock:
             return [self.parent.move.getPosition(0), self.parent.move.getPosition(1), self.parent.move.getPosition(2), self.read_voltage[0], self.read_voltage[1], self.read_voltage[2]]
-            
-        
+                  
 
 class status_nano:
     def __init__(self, move, control):
@@ -361,3 +572,105 @@ class FakeParameter:
         return f"<FakeParameter {self.name}={self._value!r}>"
 
 
+import serial
+import threading
+
+
+class FakeSerial:
+    def __init__(
+        self,
+        port=None,
+        baudrate=38400,
+        timeout=None,
+        **kwargs,
+    ):
+        self.port = port
+        self.baudrate = baudrate
+        self.timeout = timeout
+        self.is_open = True
+        self._lock = threading.Lock()
+        self._last_response = b""
+        self.position = 0
+        self.apds_enabled = False
+        self.white_light_enabled = False
+        self.homed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+    def open(self):
+        self.is_open = True
+
+    def close(self):
+        self.is_open = False
+
+    def write(self, data):
+        if not self.is_open:
+            raise serial.SerialException("Port is closed")
+
+        with self._lock:
+            command = (
+                data.decode("ascii").strip()
+                if isinstance(data, bytes)
+                else str(data).strip()
+            )
+
+            print(f"[FAKE SERIAL] {self.port}: {command}")
+
+            if command == "IL1":
+                self.apds_enabled = True
+                self._last_response = b"IL1\r"
+            elif command == "IH1":
+                self.apds_enabled = False
+                self._last_response = b"IH1\r"
+            elif command == "IL2":
+                self.white_light_enabled = True
+                self._last_response = b"IL2\r"
+            elif command == "IH2":
+                self.white_light_enabled = False
+                self._last_response = b"IH2\r"
+            elif command == "SK":
+                self.homed = True
+                self._last_response = b"SK\r"
+            elif command.startswith("FP"):
+                try:
+                    self.position = int(command[2:])
+                    self.homed = True
+                except ValueError:
+                    pass
+                self._last_response = b"FP\r"
+            elif command == "IS":
+                # 0000 means the device reports its idle state.
+                self._last_response = b"IS=0000\r"
+            elif command == "SC":
+                # 0009 is the completed/motion-done response expected by
+                # _seek_home_precise or filter_switch loops.
+                self._last_response = b"0009\r"
+            else:
+                self._last_response = command.encode("ascii") + b"\r"
+
+        return len(data)
+
+    def read_until(
+        self,
+        terminator=b"\n",
+        size=None,
+    ):
+        with self._lock:
+            response = self._last_response
+            self._last_response = b""
+
+        if size is not None:
+            response = response[:size]
+
+        return response
+
+    def readline(self):
+        return self.read_until(b"\r")
+
+    def flush(self):
+        pass
