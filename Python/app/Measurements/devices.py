@@ -326,6 +326,11 @@ class PM100TLPM(object):
     def set_wavelength(self, nm):
         self.tlpm.setWavelength(c_double(float(nm)))
 
+    def user_attenuation(self, attr=TLPM_ATTR_SET_VAL):
+        att = c_double()
+        self.tlpm.getAttenuation(c_int16(attr), byref(att))
+        return float(att.value)
+
     def configure(self, wl=None, p_auto=False, p_range=None, att=None):
         if wl is not None:
             self.set_wavelength(wl)
