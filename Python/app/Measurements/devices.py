@@ -121,11 +121,9 @@ class DeviceManager:
                 return Handler_ESP300(Fake_ESP300())
             
             rm = pyvisa.ResourceManager()
-            print('rm ok')
             device_visa = rm.open_resource("GPIB1::7::INSTR")
-            print('open res ok')
-            device_visa.timeout(5000)
-            print('timeout ok')
+            print(type(device_visa))
+            # device_visa.timeout(5000)
             return Handler_ESP300(device_visa)
         
         if name == "FilterWheel":
