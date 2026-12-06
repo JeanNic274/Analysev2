@@ -50,6 +50,9 @@ class Handler_FilterWheel:
             14: "bp-560-5",
             15: "blocked",
         }
+        
+    def close():
+        return
 
 
 

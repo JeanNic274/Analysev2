@@ -117,8 +117,9 @@ class DeviceManager:
 
         if name == "ESP300":
             if self.meas_mode == "fake":
-                from Python.app.Measurements.Fake_instruments import Fake_ESP300
-                return Handler_ESP300(Fake_ESP300())
+                pass
+            from Python.app.Measurements.Fake_instruments import Fake_ESP300
+            return Handler_ESP300(Fake_ESP300())
             
             rm = pyvisa.ResourceManager()
             device_visa = rm.open_resource("GPIB1::7::INSTR")
