@@ -2,7 +2,14 @@ import time
 import sys, os
 import threading
 #sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"pyHegel"))
-
+def temp_msg(msg,newline=False,done = False):
+    if done:
+        sys.stdout.write("\r\033[K\033[F")
+        
+    sys.stdout.write(
+        f"\r\033[K{msg}" + ("\n" if newline else "")
+    )
+    sys.stdout.flush()
 
 temp_msg(f'------------------ loading 3rd party libs:  ----------------------',newline=True)
 
