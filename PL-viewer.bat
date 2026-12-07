@@ -2,10 +2,10 @@
 
 REM Edit base path to work:
 
-set DIRECTORY="D:\JHoule\Code\AnalyseV2"
+set DIRECTORY="C:\Users\jnich\Documents\GitHub\Analysev2"
 
 
 cd /d %DIRECTORY%
 
 
-".venv-Houle\Scripts\python.exe" "main.py"
+"Analysev2\Scripts\python.exe" "main.py"

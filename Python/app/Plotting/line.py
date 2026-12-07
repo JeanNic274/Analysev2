@@ -1,6 +1,7 @@
 # import numpy as np
 import sys
 from sys import float_info
+from pathlib import Path
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
@@ -383,8 +384,7 @@ class BasePlot(QWidget):
             if not ok:
                 return
             self.save_params['save_name'] = filename
-            
-        save_path = self.main.save_folder+"\\"+self.save_params['save_name']+self.save_params['extension']
+        save_path = Path.joinpath(self.main.save_folder,Path(self.save_params['save_name']+self.save_params['extension']))
         prevent_overwrite_file(save_path)
         save_figure_export(
             self.fig,

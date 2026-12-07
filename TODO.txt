@@ -41,6 +41,8 @@
 - [x] allow delete tab
 - [x] check parent folder to keep file highlight when swapping folder
 - [x] add error catch when loading graphs (file not found when wrong path bc of computer)
+- [ ] load graph custom labels
+
 
 - [ ] Spectrometer
 - [ ] Fix slow filterhweel
