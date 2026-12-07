@@ -42,18 +42,14 @@
 - [x] check parent folder to keep file highlight when swapping folder
 - [x] add error catch when loading graphs (file not found when wrong path bc of computer)
 
-
-- [ ] Add real device names (check w/ labview) to UI label
-- [ ] Do detection class like Scanner
-- [ ] Add auto connect at measurement start, and add disconnect button
+- [ ] Spectrometer
+- [ ] Fix slow filterhweel
 - [ ] Check spectro scan function -> maybe rework scan func overall with np.sum()
 - [ ] Add goto button for scan detection (move filter wheel and mirrors)
 - [ ] Add connection adress menu (gpib etc)
-- [ ] Add safety checks (eg laser on while no filter)
 - [ ] Connect apd counts to continuous worker during scan
 - [ ] wait until stable -> check all status
 
-- [ ] Add try/except when initializing devices
 
 Status.getStatusFlagsAllAxis
 
@@ -61,18 +57,13 @@ TODO at uni
 
 check labview white light button name
 get filterwheel's filters
-get universal (dump) (if possible) function for header generation -> need to manually create func for each.
+
 
 TODO at implementation
 
 - [ ] Check filterwheel.py Blocked -> slot = 0.5 works
 - [ ] Check pyhegel header func
 
-======= Measurement mode =======
-- mpd_mh_trpl.ini (detection.py)
-- find unload
-- find thorlabs tsi sdk (detection.py)
-================================
 
 
 ======= PyHegel changes ========
@@ -89,5 +80,3 @@ python -m pip install -e .
 ================================
 
 
-Added library:
- - 
