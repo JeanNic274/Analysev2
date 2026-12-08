@@ -1,6 +1,6 @@
 import time
 import inspect
-t=time.time()
+t=time.monotonic()
 from datetime import date, datetime
 from pathlib import Path
 import os, signal, sys
@@ -40,30 +40,30 @@ from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget,
 from PySide6.QtGui import QGuiApplication, Qt
 from PySide6.QtCore import QSettings, QObject, QTimer, Signal, QThread
 
-temp_msg(f'------------------ loaded libraries: {time.time()-t:.8f} ------------------', newline=True,done=True)
-t=time.time()
+temp_msg(f'------------------ loaded libraries: {time.monotonic()-t:.8f} ------------------', newline=True,done=True)
+t=time.monotonic()
 
 temp_msg(f'------------------ loading PlotArea:  ----------------------------', newline=True)
 from Python.app.ui.plot_area import PlotAreas
 
-temp_msg(f'------------------ loaded PlotArea:  {time.time()-t:.8f} ------------------', newline=True,done=True)
-t=time.time()
+temp_msg(f'------------------ loaded PlotArea:  {time.monotonic()-t:.8f} ------------------', newline=True,done=True)
+t=time.monotonic()
 
 temp_msg(f'------------------ loading sidebar:   ----------------------------', newline=True)
 from Python.app.ui.sidebar import SidebarView, SidebarMeasure
 from Python.app.Measurements.detection import Handler_MH150
-t_sidebar = time.time()-t
+t_sidebar = time.monotonic()-t
 if t_sidebar<10:
     temp_msg(f'------------------ loaded sidebar:   {t_sidebar:.8f} ------------------', newline=True,done=True)
 else:
     temp_msg(f'------------------ loaded sidebar:   {t_sidebar:.7f} ------------------', newline=True,done=True)
 
-t=time.time()
+t=time.monotonic()
 temp_msg(f'------------------ loading toolbar:   ----------------------------', newline=True)
 from Python.app.ui.toolbar import Toolbar
 
-temp_msg(f'------------------ loaded toolbar:   {time.time()-t:.8f} ------------------', newline=True,done=True)
-t=time.time()
+temp_msg(f'------------------ loaded toolbar:   {time.monotonic()-t:.8f} ------------------', newline=True,done=True)
+t=time.monotonic()
 
 
 
@@ -80,7 +80,7 @@ except ImportError as e: print(e)
 from Python.app.ui.graphs import SpectrometerGraph
 from Python.app.Measurements.devices import DeviceManager
 from Python.app.Measurements.workers import SciPyLoader
-t=time.time()
+t=time.monotonic()
 
 
 class MainWindow(QMainWindow):
@@ -235,7 +235,7 @@ class MainWindow(QMainWindow):
                 if window is not self:
                     window.close()
         print(
-            f"Closing Python.app. Runtime: {time.time()-t:.3f} s",
+            f"Closing Python.app. Runtime: {time.monotonic()-t:.3f} s",
             flush=True,
         )
         event.accept()

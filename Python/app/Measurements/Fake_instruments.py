@@ -30,108 +30,49 @@ class Fake_laser():
         return self.get(*args, **kwarg)
 
 
-
 class Fake_powermeter:
     def __init__(self):
-        self.user_attenuation = FakeParameter(
-            "user_attenuation",
-            initial=0.0,
-        )
-        self.wavelength = FakeParameter(
-            "wavelength",
-            initial=407.0,
-        )
-        self.power_auto_range = FakeParameter(
-            "power_auto_range",
-            initial=True,
-        )
-        self.power_range = FakeParameter(
-            "power_range",
-            initial=0.001,
-        )
-        self.readval = FakeParameter(
-            "readval",
-            initial=0.001,
-        )
+        self._wavelength = 407.0
+        self._attenuation = 0.0
+        self._autorange = True
+        self._range = 0.1
+        self._power = 1.0e-6
 
-        self.sensor_idn = FakeParameter(
-            "sensor_idn",
-            initial="Fake Thorlabs PM100A Sensor",
-        )
-        self.configuration = FakeParameter(
-            "configuration",
-            initial="POW",
-        )
-        self.filter = FakeParameter(
-            "filter",
-            initial=False,
-        )
-        self.average = FakeParameter(
-            "average",
-            initial=10,
-        )
+    def read_w(self):
+        return self._power
 
-        self._noise_level = 0.00002
-        self._base_power = 0.001
-        self._connected = True
+    def get_wavelength(self):
+        return self._wavelength
 
-    def get_error(self):
-        if not self._connected:
-            return (1, "Not connected")
+    def set_wavelength(self, nm):
+        self._wavelength = float(nm)
 
-        return (0, "")
+    def user_attenuation(self):
+        return self._attenuation
 
-    def read_power(self):
-        import time
-        import numpy as np
+    def get_current_autorange(self):
+        return self._autorange
 
-        attenuation_db = float(
-            self.user_attenuation.get()
-        )
-        attenuation = 10.0 ** (-attenuation_db / 10.0)
-        wavelength_factor = 1.0 - (
-            abs(
-                float(self.wavelength.get()) - 407.0
-            ) / 1000.0
-        )
+    def get_current_range(self):
+        return self._range
 
-        power = (
-            self._base_power
-            * wavelength_factor
-            * attenuation
-            * np.random.normal(
-                1.0,
-                self._noise_level,
-            )
-        )
+    def configure(self, wl=None, p_auto=False, p_range=None, att=None):
+        if wl is not None:
+            self.set_wavelength(wl)
+        self._autorange = bool(p_auto)
+        if p_range is not None:
+            self._range = float(p_range)
+        if att is not None:
+            self._attenuation = float(att)
 
-        power = max(0.0, float(power))
+    def set_attenuation(self, attenuation):
+        self._attenuation = float(attenuation)
 
-        if bool(self.power_auto_range.get()):
-            available_ranges = (
-                1e-6,
-                1e-5,
-                1e-4,
-                1e-3,
-                1e-2,
-                1e-1,
-                1.0,
-            )
-
-            for power_range in available_ranges:
-                if power <= power_range:
-                    self.power_range.set(power_range)
-                    break
-
-        self.readval.set(power)
-        time.sleep(0.01)
-        return power
+    def set_power_range(self, power_range):
+        self._range = float(power_range)
 
     def close(self):
-        self._connected = False
-        print("[FAKE] Closing Fake_powermeter")
-        return True
-
+        pass
 
 class Fake_spectrometer():
     def __init__(self):
@@ -316,7 +257,7 @@ class Fake_NanoPositionner:
     def wait_until_stable(self, axis):
         return 0
         timeout = 10
-        start = time.time()
+        start = time.monotonic()
 
         while True:
             if (
@@ -328,7 +269,7 @@ class Fake_NanoPositionner:
             self.control.setControlOutput(axis, True)
             self.control.setControlMove(axis, True)
 
-            if time.time() - start > timeout:
+            if time.monotonic() - start > timeout:
                 print(f"Timeout waiting for fake axis {axis}")
                 return False
 
@@ -374,7 +315,7 @@ class control_nano:
         self.move = [False, False, False]
 
         self.amplitude = [20000.0, 20000.0, 20000.0]
-        self.frequency = [900, 400, 700]
+        self.frequency = [900000, 400000, 700000]
         self.target_range = [100.0, 100.0, 100.0]
         self.read_voltage = [10000.0, 20000.0, 15000.0]
         self.reference = [0, 0, 0]

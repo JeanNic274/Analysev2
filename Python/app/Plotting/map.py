@@ -117,10 +117,9 @@ class BaseMap(QWidget):
             btn_clear_annotations = QPushButton("Clear Text")
             btn_clear_annotations.clicked.connect(self.clear_annotations)
             button_layout.addWidget(btn_clear_annotations)
-        # if 'cmap' in self.buttons:
-        #     btn_cmap = QPushButton("cmap")
-        #     btn_cmap.clicked.connect(self.cmap_change)
-        #     button_layout.addWidget(btn_cmap)
+            btn_clear = QPushButton("Clear Graph")
+            btn_clear.clicked.connect(lambda: self.remove_all(refresh=0))
+            button_layout.addWidget(btn_clear)
 
         button_layout.addStretch()
 
@@ -482,6 +481,7 @@ class BaseMap(QWidget):
             self.main.plot_area.remove(filepath,self.datasets[filepath],refresh=False)
         if refresh:
             self._refresh()
+        self.main.sidebar_view._highlight_selected_files()
         
         
     def refresh_curves(self):

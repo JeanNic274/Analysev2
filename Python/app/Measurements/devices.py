@@ -1,5 +1,6 @@
 import time
 import sys
+from typing import Dict, Any
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
@@ -157,8 +158,11 @@ class DeviceManager:
     def is_connected(self, name: str):
         return self.devices.get(name) is not None
 
-    def disconnect_device(self, name):
 
+
+
+
+    def disconnect_device(self, name):
         if name not in self.implemented_devices:
             print(f"Unknown device: {name}")
             return
@@ -189,7 +193,311 @@ class DeviceManager:
         for name in self.implemented_devices:
             self.disconnect_device(name)
 
+    def make_header(self) -> str:
+        """
+        Return a text header describing all currently connected instruments.
 
+        """
+        lines = []
+
+        for name in self.implemented_devices:
+            device = self.devices.get(name)
+            if device is None:
+                continue
+
+            try:
+                if name == "MH150":
+                    lines.extend(self._header_mh150(device))
+
+                elif name == "Andor Spectro":
+                    lines.extend(self._header_andor_spectrometer(device))
+
+                elif name == "spectrometer":
+                    lines.extend(self._header_spectrometer(device))
+
+                elif name == "DAQ":
+                    lines.extend(self._header_daq(device))
+
+                elif name == "TaikoPDLM1":
+                    lines.extend(self._header_taiko_laser(device))
+
+                elif name == "PM100A":
+                    lines.extend(self._header_power_meter(device))
+
+                elif name == "nanopositionner":
+                    lines.extend(self._header_nano_positioner(device))
+
+                elif name == "FilterWheel":
+                    lines.extend(self._header_filter_wheel(device))
+
+                elif name == "ESP300":
+                    lines.extend(self._header_esp300(device))
+
+            except Exception as exc:
+                lines.append(
+                    f"#Instrument: {name}; Status: Error: {exc}"
+                )
+
+        return "\n".join(lines)
+
+    @staticmethod
+    def _header_value(value, default="-"):
+        if value is None:
+            return default
+        if isinstance(value, float):
+            return f"{value:.6g}"
+        return str(value)
+
+    def _header_mh150(self, device):
+        counts = None
+        count_rates = getattr(device, "countRates", None)
+        if callable(count_rates):
+            counts = count_rates()
+
+        if counts is None:
+            count_info = "Sync Rate (Cnt/s): -;"
+        else:
+            count_info = (
+                f"Sync Rate (Cnt/s): {self._header_value(counts[0] if len(counts) > 0 else '-')}; "
+                f"Ch.1 CntRate: {self._header_value(counts[1] if len(counts) > 1 else '-')}; "
+                f"Ch.2 CntRate: {self._header_value(counts[2] if len(counts) > 2 else '-')}; "
+                f"Ch.3 CntRate: {self._header_value(counts[3] if len(counts) > 3 else '-')}; "
+                f"Ch.4 CntRate: {self._header_value(counts[4] if len(counts) > 4 else '-')};"
+            )
+
+        return [
+            "#Instrument: MH150; "
+            "Function: ReadCount (Ph); "
+            f"{count_info}"
+        ]
+
+    def _header_andor_spectrometer(self, device):
+        return [
+            "#Instrument: Kymera; "
+            "Function: SetWavelength (nm); "
+        ]
+
+    def _header_spectrometer(self, device):
+        return [
+            "#Instrument: IdusCam; "
+            "Function: ReadSpectrum (cnt); "
+        ]
+
+    def _header_daq(self, device):
+        return [
+            "#Instrument: DAQ6363; "
+            "Function: CountPulse (Cnt); "
+        ]
+
+    def _header_taiko_laser(self, device):
+        try:
+            power = cmds.get(device.cw_power_permille) / 10
+        except Exception:
+            power = "-"
+
+        try:
+            softlock = cmds.get(device.softlock_en)
+            softlock_text = "On" if softlock else "Off"
+        except Exception:
+            softlock_text = "-"
+
+        try:
+            mode = cmds.get(device.laser_mode)
+        except Exception:
+            mode = "-"
+
+        try:
+            freq = cmds.get(device.pulse_burst_freq_Hz) / 1000
+        except Exception:
+            freq = "-"
+
+        try:
+            temperature = cmds.get(device.temp_laser_head_C)
+        except Exception:
+            temperature = "-"
+
+        try:
+            laser_head_wl = cmds.get(device.laser_head_wavelength_nm)
+        except Exception:
+            laser_head_wl = "-"
+
+        try:
+            cw_power_mw = int(cmds.get(device.cw_power_W) * 1000)
+        except Exception:
+            cw_power_mw = "-"
+
+        return [
+            "#Instrument: TaikoLaser; "
+            f"Output Freq(kHz): {self._header_value(freq)}; "
+            f"Output Power(%): {self._header_value(power)}; "
+            f"Laser Mode: {mode}; "
+            f"CW Power (mW): {self._header_value(cw_power_mw)}; "
+            f"Temp (C): {self._header_value(temperature)}; "
+            f"SoftLock: {softlock_text}; "
+            f"Wavelength [nm]: {self._header_value(laser_head_wl)};"
+        ]
+
+    def _header_power_meter(self, device):
+        try:
+            wavelength = device.get_wavelength()
+        except Exception:
+            wavelength = "-"
+
+        try:
+            auto_range = device.get_current_autorange()
+            auto_range_text = "On" if auto_range else "Off"
+        except Exception:
+            auto_range_text = "-"
+
+        try:
+            current_range = device.get_current_range()
+        except Exception:
+            current_range = "-"
+
+        try:
+            power = device.read_w()
+        except Exception:
+            power = "-"
+
+        try:
+            attenuation = device.user_attenuation()
+        except Exception:
+            attenuation = "-"
+
+        return [
+            "#Instrument: ThorPM100A; "
+            "Function: Read Power (mW); "
+            f"Range: {self._header_value(current_range)} (W); "
+            f"Autorange: {auto_range_text}; "
+            f"Wavelength: {self._header_value(wavelength)} (nm); "
+            f"Act Power: {self._header_value(power)} (W); "
+            f"Attenuation: {self._header_value(attenuation)} (dB); "
+        ]
+
+    def _header_nano_positioner(self, device):
+        lines = []
+        names = {0: "AttoX", 1: "AttoZ", 2: "AttoY"}
+
+        for axis, name in names.items():
+            try:
+                position = device.move.getPosition(axis)
+                position_um = float(position) / 1000
+            except Exception:
+                position_um = "-"
+
+            try:
+                target_range = device.control.getControlTargetRange(axis)
+            except Exception:
+                target_range = "-"
+
+            try:
+                amplitude = device.control.getControlAmplitude(axis) / 1000
+            except Exception:
+                amplitude = "-"
+
+            try:
+                frequency = device.control.getControlFrequency(axis) / 1000
+            except Exception:
+                frequency = "-"
+
+            try:
+                enabled = bool(device.control.getControlOutput(axis))
+            except Exception:
+                enabled = "-"
+
+            try:
+                control_move = bool(device.control.getControlMove(axis))
+            except Exception:
+                control_move = "-"
+
+            try:
+                reference = device.control.getReferencePosition(axis)
+                reference_um = float(reference) / 1000
+            except Exception:
+                reference_um = "-"
+
+            try:
+                in_range = bool(device.status.getStatusTargetRange(axis))
+            except Exception:
+                in_range = "-"
+
+            try:
+                moving = bool(device.status.getStatusMoving(axis))
+            except Exception:
+                moving = "-"
+
+            try:
+                eot_forward = bool(device.status.getStatusEotForward(axis))
+            except Exception:
+                eot_forward = "-"
+
+            try:
+                eot_backward = bool(device.status.getStatusEotBackward(axis))
+            except Exception:
+                eot_backward = "-"
+
+            def bool_text(value):
+                if value is None or value == "-":
+                    return "-"
+                return "1" if value else "0"
+
+            lines.append(
+                f"#Instrument: {name}; "
+                "Function: Position (um); "
+                f"Axis: {axis}; "
+                "Model: ECSx3030; "
+                f"Output Enable: {bool_text(enabled)}; "
+                f"Amplitude: {self._header_value(amplitude)}; "
+                f"Freq.: {self._header_value(frequency)}; "
+                f"Control Loop: {bool_text(control_move)}; "
+                f"Moving: {bool_text(moving)}; "
+                f"Ref Pos(um): {self._header_value(reference_um)}; "
+                f"Act.Pos(um): {self._header_value(position_um)}; "
+                f"FwdLim: {bool_text(eot_forward)}; "
+                f"BwdLim: {bool_text(eot_backward)}; "
+                f"In Range: {bool_text(in_range)}; "
+                f"Range(nm): {self._header_value(target_range)};"
+            )
+
+        return lines
+
+    def _header_filter_wheel(self, device):
+        return [
+            "#Instrument: FilterWheel; "
+            "Function: FilterWheel (Id); "
+            f"Step/units Mult.: {self._header_value(device.steps)}; "
+            f"Offset: {self._header_value(device.offset)};"
+        ]
+
+    def _header_esp300(self, device):
+        positions = []
+
+        try:
+            for axis in (2, 3):
+                visa = getattr(device, "device_visa", None)
+                if visa is not None:
+                    visa.write(f"{axis}TP")
+                    position = visa.read().strip()
+                    positions.append(position)
+        except Exception:
+            positions = []
+
+        if positions:
+            position_text = "; ".join(
+                f"Axis {axis}: {value}"
+                for axis, value in zip((2, 3), positions)
+            )
+            return [
+                "#Instrument: ESP300; "
+                "Function: Position (mm); "
+                f"{position_text};"
+            ]
+
+        return [
+            "#Instrument: ESP300; "
+            "Function: Position (mm); "
+            "Status: Connected;"
+        ]
 
 
 
@@ -258,20 +566,27 @@ class Scanner():
             
         return fns
 
+
     def wait_until_stable(self, axis):
+        """Waits for the specified AMC axis to become stable."""
         timeout = 10
-        start = time.time()
+        start = time.monotonic()
+        i=0
         while True:
-            if self.NanoPos.status.getStatusMoving(axis) == 0:
+            if self.NanoPos.status.getStatusMoving(axis) == 0 and \
+                self.NanoPos.status.getStatusTargetRange(axis):
                 break
-            if not self.NanoPos.control.setControlOutput(axis, True):
-                self.NanoPos.control.getControlOutput(axis)
-            if not self.NanoPos.control.getControlMove(axis):
+            
+            if i%100==0:
+                self.NanoPos.control.setControlOutput(axis, True)
                 self.NanoPos.control.setControlMove(axis, True)
-            if time.time() - start > timeout:
+            
+            if time.monotonic() - start > timeout:
                 print(f"Timeout waiting for stage axis {axis}")
                 break
             time.sleep(0.01)
+            i+=1
+        
     
     def meas_fns(self):
         if self.name_detection == 'MH150':

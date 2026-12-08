@@ -50,14 +50,14 @@ def amc_disable():
 def wait_until_stable(amc_dev, axis):
     """Waits for the specified AMC axis to become stable."""
     timeout = 10
-    start = time.time()
+    start = time.monotonic()
     while True:
         if amc_dev.status.getStatusMoving(axis) == 0 and \
             amc_dev.status.getStatusTargetRange(axis):
             break
         amc_dev.control.setControlOutput(axis, True)
         amc_dev.control.setControlMove(axis, True)
-        if time.time() - start > timeout:
+        if time.monotonic() - start > timeout:
             print(f"Timeout waiting for stage axis {axis}")
             break
         time.sleep(0.01)

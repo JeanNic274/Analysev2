@@ -43,6 +43,7 @@
 - [x] add error catch when loading graphs (file not found when wrong path bc of computer)
 - [ ] load graph custom labels
 
+- [ ] Filterwheel/mh150/esp300 header func need to complete
 
 - [ ] Spectrometer
 - [ ] Fix slow filterhweel

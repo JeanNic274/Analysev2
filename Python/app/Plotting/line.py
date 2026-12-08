@@ -2,6 +2,9 @@
 import sys
 from sys import float_info
 from pathlib import Path
+
+from time import perf_counter
+
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
@@ -151,6 +154,10 @@ class BasePlot(QWidget):
             btn_save_fit = QPushButton("Save Fit")
             btn_save_fit.clicked.connect(self._save_fit)
             button_layout.addWidget(btn_save_fit)
+        if True:
+            btn_clear = QPushButton("Clear Graph")
+            btn_clear.clicked.connect(lambda: self.remove_all(refresh=0))
+            button_layout.addWidget(btn_clear)
 
 
         button_layout.addStretch()
@@ -393,23 +400,45 @@ class BasePlot(QWidget):
             **self.EXPORT_STYLE
         )
 
-    def _refresh(self):
-        if self.lines:
-            if self.toggles['legend']:
-                self.ax.legend()
-        else:
-            self.ax.get_legend().remove() if self.ax.get_legend() else None
+    def _refresh(self, timings={}):
+        start = perf_counter()
+
+        if self.lines and self.toggles["legend"]:
+            legend = self.ax.get_legend()
+            if legend is not None:
+                legend.remove()
+            self.ax.legend()
+        elif not self.lines:
+            legend = self.ax.get_legend()
+            if legend is not None:
+                legend.remove()
+
+        timings["legend"] = perf_counter() - start
+
+        start = perf_counter()
         self.ax.relim()
+        timings["relim"] = perf_counter() - start
+
+        start = perf_counter()
         if not self.xlim:
-            self.ax.autoscale(enable=True, axis='x')
+            self.ax.autoscale(enable=True, axis="x")
         if not self.ylim:
-            self.ax.autoscale(enable=True, axis='y')
+            self.ax.autoscale(enable=True, axis="y")
+        timings["autoscale"] = perf_counter() - start
+
+        start = perf_counter()
         self.ax.autoscale_view()
-        self.canvas.draw()
-        self.canvas.flush_events()
+        timings["autoscale_view"] = perf_counter() - start
+
+        start = perf_counter()
+        self.canvas.draw_idle()
+        timings["draw"] = perf_counter() - start
 
   
-    def add(self, filepath, dataset, plot_now=True):
+    def add(self, filepath, dataset, plot_now=True,timings = {}):
+
+        start = perf_counter()
+        
         if not self.available_colors:
             self.available_colors = list(self.colors)
 
@@ -453,7 +482,9 @@ class BasePlot(QWidget):
             (float(dataset.number) - 1)
             * np.float64(self.toggles['yoffset'])
         )
+        timings["plot_setup"] = perf_counter() - start
 
+        start = perf_counter()
         if dataset.fitted:
             y_fit = dataset.data_fit['yfit']
 
@@ -485,10 +516,17 @@ class BasePlot(QWidget):
             )
 
         self.lines[filepath] = line
+        timings["matplotlib_plot"] = perf_counter() - start
 
+        start = perf_counter()
         if plot_now:
             self.refresh_labels()
-            self._refresh()
+            timings["labels"] = perf_counter() - start
+            start = perf_counter()
+            self._refresh(timings)
+            timings["refresh"] = perf_counter() - start
+
+        # print(filepath, timings)
 
     def remove(self, filepath,refresh=True):
         if filepath not in self.lines:
@@ -538,26 +576,22 @@ class BasePlot(QWidget):
         for key, line in self.lines.items():
             lines_fit = self.lines_fit.get(key)
             if lines_fit:
-                line=lines_fit[0]
+                line = lines_fit[0]
+
             dataset = self.datasets.get(key)
-            if dataset is None:
-                continue
-
-            line.set_label(
-                fetch_label(dataset,toggles=self.labels)
-            )
-
-        self.ax.legend()
-        self.canvas.draw_idle()
+            if dataset is not None:
+                line.set_label(fetch_label(dataset, toggles=self.labels))
         
     def refresh_curves(self):
         for filepath in self.datasets.copy():
-            self.refresh_curve(filepath)
-            
-    def refresh_curve(self,filepath):
+            self.refresh_curve(filepath, plot_now=False)
+
+        self._refresh()
+
+    def refresh_curve(self, filepath, plot_now=True):
         data = self.datasets[filepath]
-        self.remove(filepath,refresh=False)
-        self.add(filepath,data)
+        self.remove(filepath, refresh=False)
+        self.add(filepath, data, plot_now=plot_now)
         
     def _refresh_full(self):
         self.refresh_curves()

@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 import sys
 import time
+from time import perf_counter
 import re
 import locale
 from collections import deque
@@ -147,6 +148,10 @@ class SidebarView(QWidget):
         self.auto_refresh = QTimer(self)
         self.auto_refresh.timeout.connect(self.refresh_tree)
         self.auto_refresh.start(30000)
+        
+        self.trigger_refresh = QTimer(self)
+        self.trigger_refresh.setSingleShot(True)
+        self.trigger_refresh.timeout.connect(self.refresh_tree)
     
     def return_folder(self):
         self.populate_tree("")
@@ -203,7 +208,9 @@ class SidebarView(QWidget):
             self.populate_tree(path)
             
     def _item_clicked(self, item):
+        timings = {}
         
+        start = perf_counter()
         path = str(item.data(0, Qt.UserRole))
         is_dir = item.data(0, Qt.UserRole + 1)
         if is_dir:
@@ -211,25 +218,29 @@ class SidebarView(QWidget):
             self.main.settings.setValue("Filepaths/last_folder", rf"{path}")
         else:
             if path in self.main.selected_files[self.main.plot_area_index]:
-                self.main.selected_files[self.main.plot_area_index].remove(path)
-                dataset = self.main.datasets.pop(path)
-                self.main.plot_area.remove(path, dataset)
+                # self.main.selected_files[self.main.plot_area_index].remove(path)
+                # dataset = self.main.datasets.pop(path)
+                self.main.plot_area.remove(path)
                 item.setData(0, Qt.UserRole + 2, False)
                 item.setBackground(0, QBrush())
             else:
                 try:
                     dataset = Data_Set_Import(path)
+                    
+        
+                    timings["Data_Set_Import"] = perf_counter() - start
                 except Exception as e:
                     print(f'Error importing dataset: {path}.\n{e}')
                     return
+                start = perf_counter()
             
                 self.main.selected_files[self.main.plot_area_index].append(path)
                 self.main.datasets[path] = dataset
                 self.main.plot_area.manager.add(dataset)
-                self.main.plot_area.add(path, dataset)
+                timings["pre-add"] = perf_counter() - start
+                self.main.plot_area.add(path, dataset,timings = timings)
                 item.setData(0, Qt.UserRole + 2, True)
                 item.setBackground(0, QBrush(Qt.blue))
-            self._update_label()
         
 
     def _show_tree_context_menu(self, position):
@@ -272,16 +283,9 @@ class SidebarView(QWidget):
         
         
     def _clear_selection(self):
-        for i in range(self.tree.topLevelItemCount()):
-            item = self.tree.topLevelItem(i)
-            item.setData(0, Qt.UserRole + 2, False)
-            item.setBackground(0, QBrush())
         self.main.plot_area.remove_all()
         self.main.selected_files[self.main.plot_area_index] = []
-        self.tree.clearSelection()
-        self._update_label()
-        for filepath in self.main.selected_files[self.main.plot_area_index].copy():
-            self.remove(filepath)
+        self.refresh_tree()
 
     def _open_meas(self):
         path_meas = self.path.joinpath(str(self.path.name)+" measurements.txt")
@@ -291,19 +295,6 @@ class SidebarView(QWidget):
         print('Opening: ',path_meas)
         pid = subprocess.Popen(['notepad.exe', str(path_meas)]).pid
 
-    def _update_label(self):
-        return
-        files = self.main.selected_files.get(self.main.plot_area_index)
-        if not files:
-            self.selected_label.setText("No files selected")
-            self.selected_label.setStyleSheet("color: #aaa; font-size: 11px;")
-        else:
-            names = [f.replace("\\", "/").split("/")[-1] for f in files]
-            self.selected_label.setText(
-                f"{len(names)} selected:\n" + "\n".join(names)
-            )
-            self.selected_label.setStyleSheet("font-size: 11px;")
-     
      
             
 class SidebarMeasure(QScrollArea):
@@ -1022,26 +1013,30 @@ class UI_Scan(DraggableFrame):
         if axes == None:
             return
         
+        device_manager = getattr(self.main,"device_manager")
+        if device_manager is None:
+            raise RuntimeError('Device Manager not found')
+        
         device = None
         save_points = False
         if self.qbox_scan_det.currentText() == "MH150":
-            device = self.main.device_manager.devices.get("MH150", None)
+            device = device_manager.devices.get("MH150", None)
             value_idx, slice_idx = -1, slice(3)
             if len(axes)==1:
                 value_idx, slice_idx = slice(-3,None), slice(3)
             meas_names = ['MH150.Counts Ch1(ph)','	MH150.Counts Ch2(ph)','	MH150.Counts Sum(ph)']
         elif self.qbox_scan_det.currentText() == "DAQ":
-            device = self.main.device_manager.devices.get("DAQ", None)
+            device = device_manager.devices.get("DAQ", None)
             value_idx, slice_idx = -1, slice(3)
             if len(axes)==1:
                 value_idx, slice_idx = slice(-3,None), slice(3)
             meas_names = ['DAQ6363.Counts Ch1(Cnt)','DAQ6363.Counts Ch2(Cnt)','DAQ6363.Counts Sum(Cnt)']
         elif self.qbox_scan_det.currentText() == "Spec":
-            device = self.main.device_manager.devices.get("Andor Spectro", None)
+            device = device_manager.devices.get("Andor Spectro", None)
             value_idx, slice_idx = 0, slice(-1)
             save_points = self.main.sidebar_measure.UI_AndorCamera.btn_save.isChecked()
             meas_names = ['IdusCam.Max Val(Cnt)','IdusCam.Max Wl(nm)','IdusCam.Integral(Cnt)']
-        scan_device = self.main.device_manager.devices.get("nanopositionner", None)
+        scan_device = device_manager.devices.get("nanopositionner", None)
         
         if scan_device is None or device is None: 
             raise ValueError(f"No nanopositionner or measurement device found. {scan_device}, {device}")
@@ -1061,6 +1056,12 @@ class UI_Scan(DraggableFrame):
             sess_nb=self.main.session_number
         
             file_path = create_file_header(devices = [], meas_type = "Map Scan", sess_nb=sess_nb, meas_nb = meas_nb)
+            
+            with open(file_path,'a',encoding="utf-8") as file:
+                file.write(device_manager.make_header())
+                file.write("\n#")
+            
+            
             
             self.graph_name =  time.strftime("%m/%d/%Y, %H:%M:%S")
             if len(axes) == 1:
@@ -2775,9 +2776,9 @@ class UI_FilterWheel(DraggableFrame):
         
         slot = int(self.filter_wheel.currentIndex())
         def _wait_motion_complete(timeout_s):
-            t0 = time.time()
+            t0 = time.monotonic()
             silent = 0
-            while time.time() - t0 < timeout_s:
+            while time.monotonic() - t0 < timeout_s:
                 resp = self._send_cmd(ser, "SC", delay=0.1)
                 if "0009" in resp:
                     return True

@@ -307,10 +307,10 @@ class VisaWorker(QObject):
 
     def run(self):
         try:
-            t0 = time.time()
+            t0 = time.monotonic()
             self.device.write(f"{self.axis}PA{self.target_pos}")
             pos_now = None
-            while time.time() - t0 < self.move_timeout_s:
+            while time.monotonic() - t0 < self.move_timeout_s:
                 resp = self.device.query(f"{self.axis}TP?").strip()
                 if resp:
                     pos_now = float(resp)

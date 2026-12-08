@@ -93,11 +93,11 @@ class PlotArea(QWidget):
         # self.layout.addStretch()
         
         
-    def add(self, filepath, dataset,plot_now= True):
+    def add(self, filepath, dataset,plot_now= True,timings = {}):
         self._get_or_create(dataset.measure_type,names = dataset.data.dtype.names)
 
         if dataset.measure_type == 'spectrum':
-            self.spectrum.add(filepath, dataset, plot_now)
+            self.spectrum.add(filepath, dataset, plot_now,timings = timings)
         elif dataset.measure_type == 'trpl':
             self.trpl.add(filepath, dataset, plot_now)
         elif dataset.measure_type == 'maps':
@@ -107,7 +107,10 @@ class PlotArea(QWidget):
         elif dataset.measure_type != 'Empty file':
             self.lineplot.add(filepath, dataset, plot_now)
 
-    def remove(self, filepath, dataset,refresh=True,keep=False):
+    def remove(self, filepath, dataset=None,refresh=True,keep=False):
+        if dataset is None:
+            dataset = self.main.datasets.pop(filepath)
+        self.main.selected_files[self.main.plot_area_index].remove(filepath)
         if dataset.measure_type == 'spectrum' and self.spectrum:
             self.spectrum.remove(filepath,refresh=refresh)
             if not self.spectrum.lines and not keep:  # destroy if empty
@@ -143,6 +146,8 @@ class PlotArea(QWidget):
                 self.lineplot.deleteLater()
                 self.lineplot = None
         self.manager.remove(dataset)
+        self.main.sidebar_view.trigger_refresh.start(100)
+
                 
     def remove_all(self):
         if self.spectrum:
@@ -156,7 +161,7 @@ class PlotArea(QWidget):
         if self.lineplot:
             self.lineplot.remove_all(all_lines=True,refresh=False)
         self.clearLayout(self.layout)   
-                 
+
     def clearLayout(self, layout):
         if isinstance(layout, QLayout):
             while layout.count():

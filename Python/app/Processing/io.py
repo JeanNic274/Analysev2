@@ -242,11 +242,6 @@ def create_file_header(devices = [], name_prefix = "", meas_type = "", sess_nb =
         file.write(f"# {datetime.today().time()}\n")
         file.write(f"# Comment: {comments}\n")
             
-        for device in devices:
-            try:
-                info_dump = device.get_info_dump() #TODO 
-            except:continue
-            file.write(f"# Instrument: {device.name}; {info_dump}\n")
             
     return filepath
             

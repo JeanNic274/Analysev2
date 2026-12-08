@@ -36,7 +36,7 @@ class BasePlot(QWidget):
         super().__init__()
         self.main = main_window
 
-        self.start_time = time.time()
+        self.start_time = time.monotonic()
         self.paused = False
         self.pause_started_at = None
         self.total_paused_duration = 0.0
@@ -202,7 +202,7 @@ class BasePlot(QWidget):
 
   
     def add_data(self,ydatas=[]):
-        t = time.time() - self.start_time - self.total_paused_duration
+        t = time.monotonic() - self.start_time - self.total_paused_duration
         for line,ydata in zip(self.lines,ydatas):
             line.set_data(np.append(line.get_xdata(),t),np.append(line.get_ydata(),ydata))
         self._refresh()
@@ -234,12 +234,12 @@ class BasePlot(QWidget):
     def pause(self):
         if not self.paused:
             self.paused = True
-            self.pause_started_at = time.time()
+            self.pause_started_at = time.monotonic()
 
     def resume(self):
         if self.paused:
             self.paused = False
-            self.total_paused_duration += time.time() - self.pause_started_at
+            self.total_paused_duration += time.monotonic() - self.pause_started_at
             self.pause_started_at = None
         
 
