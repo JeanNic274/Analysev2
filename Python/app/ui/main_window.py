@@ -52,8 +52,11 @@ t=time.time()
 temp_msg(f'------------------ loading sidebar:   ----------------------------', newline=True)
 from Python.app.ui.sidebar import SidebarView, SidebarMeasure
 from Python.app.Measurements.detection import Handler_MH150
-
-temp_msg(f'------------------ loaded sidebar:   {time.time()-t:.8f} ------------------', newline=True,done=True)
+t_sidebar = time.time()-t
+if t_sidebar<10:
+    temp_msg(f'------------------ loaded sidebar:   {t_sidebar:.8f} ------------------', newline=True,done=True)
+else:
+    temp_msg(f'------------------ loaded sidebar:   {t_sidebar:.7f} ------------------', newline=True,done=True)
 
 t=time.time()
 temp_msg(f'------------------ loading toolbar:   ----------------------------', newline=True)

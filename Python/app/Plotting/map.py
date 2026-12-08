@@ -1,4 +1,5 @@
 import numpy as np
+from pathlib import Path
 import matplotlib
 matplotlib.use("QtAgg")  # PySide6 works with the QtAgg backend
 
@@ -281,7 +282,7 @@ class BaseMap(QWidget):
                 return
             self.save_params['save_name'] = filename
             
-        save_path = self.main.save_folder+"\\"+self.save_params['save_name']+self.save_params['extension']
+        save_path = Path.joinpath(self.main.save_folder,Path(self.save_params['save_name']+self.save_params['extension']))
         prevent_overwrite_file(save_path)
         save_figure_export(
             self.fig,

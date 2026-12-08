@@ -9,6 +9,8 @@ from collections import deque
 import traceback
 locale.setlocale(locale.LC_ALL, 'fr_FR.UTF-8')
 from datetime import datetime
+
+
 def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
