@@ -7,6 +7,9 @@ Gauram-Code/
 amc_api_python/
 ThorlabsPM100/
 
+PL-viewer*.bat
+
+
 run-dev mode.bat
 run.bat
 /Python/old/qfl test
