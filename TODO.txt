@@ -87,3 +87,5 @@ python -m pip install --upgrade pip setuptools wheel
 python -m pip check
 cd pyAndorSpectrograph
 python setup.py install
+cd pyAndorSDK2
+python setup.py install
