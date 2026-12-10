@@ -1,10 +1,10 @@
 **/__pycache__/
 
-pyHegel
-pyAndorSpectrograph
-pyAndorSDK2
-Gauram-Code
-amc_api_python
+pyHegel/
+pyAndorSpectrograph/
+pyAndorSDK2/
+Gauram-Code/
+amc_api_python/
 
 run-dev mode.bat
 run.bat
