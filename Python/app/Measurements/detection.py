@@ -331,7 +331,7 @@ class Handler_Andor:
 
         if callable(readval):
             result = readval(
-                bkg_rem=bkg_rem,
+                # bkg_rem=bkg_rem,
             )
         else:
             result = cmds.get(readval, **kwargs)
