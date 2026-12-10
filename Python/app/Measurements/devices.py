@@ -32,12 +32,11 @@ class DeviceManager:
             "FilterWheel",
             "MH150",
             "DAQ",
-            "spectrometer",
-            "Andor Spectro",
             "nanopositionner",
             "TaikoPDLM1",
             "ESP300",
             "PM100A",
+            "Andor Spectro",
         ]
 
         if meas_mode == "fake":
@@ -68,9 +67,6 @@ class DeviceManager:
             return None
 
     def _create_device(self, name: str):
-        if name == "spectrometer":
-            from Python.app.Measurements.Fake_instruments import Fake_spectrometer
-            return Fake_spectrometer()
 
         if name == "MH150":
             from Python.app.Measurements.detection import Handler_MH150
@@ -150,6 +146,7 @@ class DeviceManager:
                 from Python.app.Measurements.Fake_instruments import Fake_spectrometer
                 return Handler_Andor(Fake_spectrometer())
             
+            from pyHegel.pyHegel import instruments
             spectro,camera = instruments.andor.andor_kymera(), instruments.andor.andor_iDus()
             
             return Handler_Andor((spectro,camera))
