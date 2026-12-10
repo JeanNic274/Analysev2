@@ -81,6 +81,9 @@ commetned import traces in commands
 activate venv
 cd pyHegel
 python -m pip install -e .
-================================
-
-
+===== Installing Andor SDK =====
+python -m ensurepip --upgrade
+python -m pip install --upgrade pip setuptools wheel
+python -m pip check
+cd pyAndorSpectrograph
+python setup.py install

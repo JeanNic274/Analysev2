@@ -87,7 +87,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.statusBar().showMessage(f"[{datetime.now().strftime('%H:%M:%S')}] Opening application.")
-        self.meas_mode = 'exp'  # 'fake' or 'exp'
+        self.meas_mode = 'fake'  # 'fake' or 'exp'
         self.setWindowTitle("PL ViewerV2")
         
         self._scipy_lock = threading.Lock()

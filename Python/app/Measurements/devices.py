@@ -142,9 +142,9 @@ class DeviceManager:
                 return None  # No fake DAQ implemented
 
         if name == "Andor Spectro":
-            if self.meas_mode == "fake":
-                from Python.app.Measurements.Fake_instruments import Fake_spectrometer
-                return Handler_Andor(Fake_spectrometer())
+            # if self.meas_mode == "fake":
+            #     from Python.app.Measurements.Fake_instruments import Fake_spectrometer
+            #     return Handler_Andor(Fake_spectrometer())
             
             from pyHegel.pyHegel import instruments
             spectro,camera = instruments.andor.andor_kymera(), instruments.andor.andor_iDus()

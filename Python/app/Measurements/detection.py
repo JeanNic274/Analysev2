@@ -297,7 +297,6 @@ class Handler_Andor:
         try:
             if callable(getattr(self.camera, "readval", None)):
                 result = self.camera.readval(
-                    bkg_rem=None,
                 )
             else:
                 result = self._get(
