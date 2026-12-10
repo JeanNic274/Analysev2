@@ -6,7 +6,7 @@ def temp_msg(msg):
     sys.stdout.flush()
 import pyvisa
 import Python.app.Measurements.Fake_instruments as FAKE
-from Python.app.Measurements.detection import Det_Andor, Handler_MH150
+from Python.app.Measurements.detection import Handler_Andor, Handler_MH150
 from Python.app.Measurements.filters import Handler_ESP300, Handler_FilterWheel
 # from Python.app.Measurements.detection import start_apds, start_apds_trpl, start_spectro
 from Python.app.Measurements.Fake_instruments import *
@@ -148,7 +148,7 @@ class DeviceManager:
         if name == "Andor Spectro":
             if self.meas_mode == "fake" or self.meas_mode == "exp":
                 from Python.app.Measurements.Fake_instruments import Fake_spectrometer
-                return Fake_spectrometer()
+                return Handler_Andor(Fake_spectrometer())
 
         raise KeyError(f"Unknown device: {name}")
 
@@ -157,10 +157,6 @@ class DeviceManager:
 
     def is_connected(self, name: str):
         return self.devices.get(name) is not None
-
-
-
-
 
     def disconnect_device(self, name):
         if name not in self.implemented_devices:
@@ -172,7 +168,7 @@ class DeviceManager:
             return
 
         try:
-            for method_name in ("disconnect", "close", "unload", "stop"):
+            for method_name in ("close", "disconnect",  "unload", "stop"):
                 method = getattr(device, method_name, None)
                 if callable(method):
                     method()
@@ -196,7 +192,6 @@ class DeviceManager:
     def make_header(self) -> str:
         """
         Return a text header describing all currently connected instruments.
-
         """
         lines = []
 

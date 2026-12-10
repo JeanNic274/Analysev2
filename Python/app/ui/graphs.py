@@ -528,7 +528,10 @@ class SpectrometerGraph(QWidget):
         layout.addWidget(self.graph)
         
     def update_val(self,val):
-        self.graph.update_data(xdatas=[val[0]],ydatas=[val[2]])
+        val_idx=2
+        if len(val)>3:
+            val_idx=4
+        self.graph.update_data(xdatas=[val[1]],ydatas=[val[val_idx]])
         
     def closeEvent(self, event):
         self.main.settings.setValue("SpectrometerGraph/windowGeometry", self.saveGeometry())

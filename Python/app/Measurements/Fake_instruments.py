@@ -491,27 +491,6 @@ class status_nano:
             "2": self.getFullCombinedStatus(2),
         }
 
-class FakeParameter:
-    def __init__(self, name, initial=None, validator=None):
-        self.name = name
-        self._value = initial
-        self.validator = validator
-
-    def set(self, *value, **kwarg):
-        v = value[0] if value else kwarg.get('value')
-        if self.validator is not None:
-            v = self.validator(v)
-        self._value = v
-        print(f"[FAKE] {self.name} -> {v!r} (kwarg={kwarg})")
-        return self._value
-
-    def get(self, *args, **kwarg):
-        print(f"[FAKE] {self.name} read -> {self._value!r}")
-        return self._value
-
-    def __repr__(self):
-        return f"<FakeParameter {self.name}={self._value!r}>"
-
 
 import serial
 import threading
@@ -615,3 +594,225 @@ class FakeSerial:
 
     def flush(self):
         pass
+
+
+class FakeParameter:
+    def __init__(self, name, initial=None, validator=None, on_set=None,silent=False):
+        self.name = name
+        self._value = initial
+        self.validator = validator
+        self.on_set = on_set
+        self.silent = silent
+
+    def set(self, *args, **kwargs):
+        value = args[0] if args else kwargs.get("value")
+
+        if self.validator is not None:
+            value = self.validator(value)
+
+        self._value = value
+
+        if self.on_set is not None:
+            self.on_set(value)
+        if not self.silent:
+            print(f"[FAKE] {self.name} -> {self._value!r}")
+        return self._value
+
+    def get(self, *args, **kwargs):
+        return self._value
+
+    def __call__(self, *args, **kwargs):
+        if args or kwargs:
+            return self.set(*args, **kwargs)
+        return self.get()
+
+    def __repr__(self):
+        return f"<FakeParameter {self.name}={self._value!r}>"
+    
+    
+    
+class FakeReadval:
+    def __init__(self, camera):
+        self.camera = camera
+        self.pixels = 1024
+        self.wavelengths = np.linspace(420.0, 550.0, self.pixels)
+
+    def get(self,  bkg_rem=None, **kwargs):
+        time.sleep(0.1)
+
+        spectro = getattr(self.camera, "spectro", None)
+        if spectro is not None:
+            center = float(spectro.wavelength_nm.get())
+            wavelengths = np.asarray(
+                spectro.sensor_wavelengths_nm.get(),
+                dtype=float,
+            )
+        else:
+            center = float(self.camera._configuration.get("center_wl_nm", 485.0))
+            wavelengths = self.wavelengths + center - 485.0
+
+        peak = center + 15.0 * (np.random.rand() - 0.5)
+        exposure = float(self.camera._configuration.get("exposure_time", 0.1))
+        acc_n = int(self.camera._configuration.get("acc_N", 1))
+        shutter_closed = not bool(self.camera.shutter.get())
+
+        if shutter_closed:
+            counts = 2.0 + 0.5 * np.random.rand(self.pixels)
+        else:
+            counts = (
+                500.0 * exposure * acc_n
+                * np.exp(
+                    -((wavelengths - peak) ** 2) / (2.0 * 12.0 ** 2)
+                )
+                + 0.05 * np.arange(self.pixels)
+                + 1.0 * np.random.rand(self.pixels)
+            )
+
+        if bkg_rem is not None:
+            counts = counts - np.asarray(bkg_rem, dtype=float)
+
+
+        return wavelengths, counts
+
+    __call__ = get
+
+
+class Fake_spectro:
+    def __init__(self):
+        self.sensor_pixel_num = FakeParameter(
+            "sensor_pixel_num",
+            initial=1024,
+        )
+
+        self.sensor_pixel_width_um = FakeParameter(
+            "sensor_pixel_width_um",
+            initial=13.5,
+        )
+
+        self.active_grating = FakeParameter(
+            "active_grating",
+            initial=2,
+            validator=int,
+        )
+
+        self.sensor_coeffs = FakeParameter(
+            "sensor_coeffs",
+            initial=np.array([420.0, 0.126, 0.0, 0.0]),
+        )
+
+        self.sensor_wavelengths_nm = FakeParameter(
+            "sensor_wavelengths_nm",
+            initial=np.linspace(420.0, 550.0, 1024),
+        )
+
+        self.wavelength_nm = FakeParameter(
+            "wavelength_nm",
+            initial=485.0,
+            validator=lambda value: float(np.clip(value, 400.0, 750.0)),
+            on_set=self._wavelength_changed,
+        )
+
+    def _wavelength_changed(self, value):
+        center = float(value)
+        wavelengths = np.linspace(center - 65.0, center + 65.0, 1024)
+        self.sensor_wavelengths_nm.set(wavelengths)
+        self.sensor_coeffs.set(
+            np.array([wavelengths[0], 130.0 / 1023.0, 0.0, 0.0])
+        )
+
+    def calculate_wavelength_nm(self, pixel_pos):
+        pixels = np.asarray(pixel_pos, dtype=float)
+        return 420.0 + 0.126 * pixels
+
+
+class Fake_camera:
+    def __init__(self, spectro):
+        self.spectro = spectro
+        self.shutter = FakeParameter("shutter", initial=True)
+        self.cooler_en = FakeParameter("cooler_en", initial=True)
+        self.temperature = FakeParameter("temperature", initial=-80.0)
+        self.temperature_last_status = FakeParameter(
+            "temperature_last_status",
+            initial="STABILIZED",
+        )
+        self.cosmic_filter_en = FakeParameter(
+            "cosmic_filter_en",
+            initial=True,
+        )
+        self.status = FakeParameter("status", initial="DRV_IDLE")
+
+        self._configuration = {
+            "read_mode": "full_vertical_binning",
+            "exposure_time": 0.1,
+            "acq_mode": "single_scan",
+            "acc_N": 1,
+        }
+
+        self.readval = FakeReadval(self)
+
+    def conf(self, **kwargs):
+        if kwargs:
+            self._configuration.update(kwargs)
+        return dict(self._configuration)
+
+    def close(self):
+        print("[FAKE] Closing iDus camera")
+
+
+class Fake_spectrometer:
+    def __init__(self):
+        self.spectro = Fake_spectro()
+        self.camera = Fake_camera(self.spectro)
+
+    def __getattr__(self, name):
+        if "camera" in self.__dict__:
+            return getattr(self.camera, name)
+        raise AttributeError(name)
+
+    @property
+    def readval(self):
+        return self.camera.readval
+
+    @property
+    def shutter(self):
+        return self.camera.shutter
+
+    @property
+    def temperature(self):
+        return self.camera.temperature
+
+    @property
+    def cooler_en(self):
+        return self.camera.cooler_en
+
+    @property
+    def temperature_last_status(self):
+        return self.camera.temperature_last_status
+
+    @property
+    def cosmic_filter_en(self):
+        return self.camera.cosmic_filter_en
+
+    def conf(self, **kwargs):
+        return self.camera.conf(**kwargs)
+
+    def close(self):
+        self.camera.close()
+        print("[FAKE] Closing Kymera spectrometer")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

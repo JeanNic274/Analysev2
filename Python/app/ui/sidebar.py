@@ -43,7 +43,6 @@ from Python.app.ui.graphs import SpectrometerGraph, RateGraph, ScanPlot1D, ScanP
 temp_msg('loading app processing funcs 5/8')
 from Python.app.ui.DialogWindow import MovePanel
 temp_msg('loading app processing funcs 6/8')
-from Python.app.Measurements.detection import Det_Andor, Handler_MH150
 from Python.app.Measurements.devices import Scanner
 temp_msg('loading app processing funcs 7/8')
 from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker, VisaWorker
@@ -660,6 +659,27 @@ class UI_AndorCamera(DraggableFrame):
             self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Waiting for spectrometer.")
             return
         
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        
+        device = device_manager.devices.get("Andor Spectro")
+        
+        
+        if device is None:  
+            QMessageBox.warning(
+                self,
+                "Andor Spectro error",
+                "Spectrometer not found.",
+            )
+            self.btn_read_cont.blockSignals(True)
+            self.btn_read_cont.setChecked(False)
+            self.btn_read_cont.blockSignals(False)
+            return
+        
+        
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Starting spectrum acquisition.")
 
         self.btn_measure.setText('Abort')
@@ -676,8 +696,8 @@ class UI_AndorCamera(DraggableFrame):
         else:
             self.main.graph_spectrometer.raise_()
             
-        device_handler = Det_Andor(self.main.device_spectrometer)
-        meas_fn = device_handler.getSpectrumOnly
+        
+        meas_fn = device.read_spectrum
         
             
         self._thread = QThread()

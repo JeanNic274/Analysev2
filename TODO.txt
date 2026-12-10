@@ -65,7 +65,8 @@ get filterwheel's filters
 TODO at implementation
 
 - [ ] Check filterwheel.py Blocked -> slot = 0.5 works
-- [ ] Check pyhegel header func
+
+
 
 
 
