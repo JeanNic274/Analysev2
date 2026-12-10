@@ -295,13 +295,8 @@ class Handler_Andor:
         time.sleep(1)
 
         try:
-            if callable(getattr(self.camera, "readval", None)):
-                result = self.camera.readval(
-                )
-            else:
-                result = self._get(
-                    self.camera.readval,
-                )
+            readval = getattr(self.camera, "readval", None)
+            result = cmds.get(readval, **kwargs)
 
             wavelengths = np.asarray(result[0], dtype=float)
             counts = np.asarray(result[1], dtype=float)
@@ -329,12 +324,7 @@ class Handler_Andor:
 
         readval = getattr(self.camera, "readval", None)
 
-        if callable(readval):
-            result = readval(
-                # bkg_rem=bkg_rem,
-            )
-        else:
-            result = cmds.get(readval, **kwargs)
+        result = cmds.get(readval, **kwargs)
 
         wavelengths = np.asarray(result[0], dtype=float)
         counts = np.asarray(result[1], dtype=float)
