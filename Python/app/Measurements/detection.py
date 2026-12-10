@@ -325,7 +325,7 @@ class Handler_Andor:
         readval = getattr(self.camera, "readval", None)
 
         result = cmds.get(readval, **kwargs)
-
+        print(result)
         wavelengths = np.asarray(result[0], dtype=float)
         counts = np.asarray(result[1], dtype=float)
 
