@@ -147,7 +147,8 @@ class DeviceManager:
             #     return Handler_Andor(Fake_spectrometer())
             
             from pyHegel.pyHegel import instruments
-            spectro,camera = instruments.andor.andor_kymera(), instruments.andor.andor_iDus()
+            spectro = instruments.andor.andor_kymera()
+            camera = instruments.andor.andor_iDus(spectro_instr=spectro)
             
             return Handler_Andor((spectro,camera))
 
