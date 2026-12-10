@@ -129,7 +129,6 @@ class DeviceManager:
             
             rm = pyvisa.ResourceManager()
             device_visa = rm.open_resource("GPIB1::7::INSTR")
-            print(type(device_visa))
             # device_visa.timeout(5000)
             return Handler_ESP300(device_visa)
         

@@ -325,7 +325,6 @@ class Handler_Andor:
         readval = getattr(self.camera, "readval", None)
 
         result = cmds.get(readval, **kwargs)
-        print(result)
         wavelengths = np.asarray(result[0], dtype=float)
         counts = np.asarray(result[1], dtype=float)
 
@@ -361,7 +360,6 @@ class Handler_Andor:
             else:
                 vbg = self.background_curve
 
-        print("Taking spectrum...")
         if bg and vbg is not None:
             _, wavelengths, counts, _, _ = self.read_spectrum(
                 bkg_rem=vbg[1] if isinstance(vbg, tuple) else vbg,
