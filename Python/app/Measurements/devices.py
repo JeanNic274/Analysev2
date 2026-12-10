@@ -146,9 +146,13 @@ class DeviceManager:
                 return None  # No fake DAQ implemented
 
         if name == "Andor Spectro":
-            if self.meas_mode == "fake" or self.meas_mode == "exp":
+            if self.meas_mode == "fake":
                 from Python.app.Measurements.Fake_instruments import Fake_spectrometer
                 return Handler_Andor(Fake_spectrometer())
+            
+            spectro,camera = instruments.andor.andor_kymera(), instruments.andor.andor_iDus()
+            
+            return Handler_Andor((spectro,camera))
 
         raise KeyError(f"Unknown device: {name}")
 
