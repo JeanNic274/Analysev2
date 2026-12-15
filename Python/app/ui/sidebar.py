@@ -771,6 +771,9 @@ class UI_AndorCamera(DraggableFrame):
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Measurement error: {message}")
         QMessageBox.critical(self, "Measurement error", message)      
 
+
+
+
 class UI_AndorSpectro(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)
@@ -789,19 +792,24 @@ class UI_AndorSpectro(DraggableFrame):
         self.layout.setSpacing(5)
         self.layout.setContentsMargins(5, 1, 5, 1)
         
-        self.layout.addWidget(QLabel('Andor Spectro'))
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('Andor Spectro'))
+        layer0.addStretch()
+        self.status_label = QLabel('Ready')
+        self.status_label.setStyleSheet("color: green;")
+        layer0.addWidget(self.status_label)
         
         layer1 = QHBoxLayout()
         
         self.center_wl = LabeledLineEdit("Center Wl. (nm)") 
         self.center_wl.setFixedWidth(80)
-        self.center_wl.line_edit.editingFinished.connect(lambda value='move_grating': self.move_grating(value))
+        self.center_wl.line_edit.editingFinished.connect(lambda value='move_grating': self.comm_spectro(value))
         
-        self.top_wl = LabeledLineEdit("Bot Wl. (nm)") 
+        self.top_wl = LabeledLineEdit("Bot Wl.(nm)") 
         self.top_wl.line_edit.setReadOnly(True)
         self.top_wl.setFixedWidth(60)
         self.top_wl.setStyleSheet("QWidget {background: transparent}")
-        self.bot_wl = LabeledLineEdit("Top Wl. (nm)") 
+        self.bot_wl = LabeledLineEdit("Top Wl.(nm)") 
         self.bot_wl.setFixedWidth(60)
         self.bot_wl.setStyleSheet("QWidget {background: transparent}")
         self.bot_wl.line_edit.setReadOnly(True)
@@ -813,32 +821,62 @@ class UI_AndorSpectro(DraggableFrame):
         layer1.addWidget(self.top_wl)
         layer1.addWidget(self.bot_wl)
         
+        self.layout.addLayout(layer0)
         self.layout.addLayout(layer1)
         
 
 
-    def comm_spectro(self, value = None):
+    def comm_spectro(self, value = None,button = None):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        
+        device = device_manager.devices.get("Andor Spectro")
+        
+        
+        if device is None:  
+            QMessageBox.warning(
+                self,
+                "Andor Spectro error",
+                "Spectrometer not found.",
+            )
+            if button is not None:
+                if hasattr(button,'restore_previous_text'):
+                    button.restore_previous_text()
+            return
+        
+        
+        comm_func = lambda: print('WIP')
+        kwargs = {}
         if value == 'move_grating':
             try:
-                int(self.center_wl.text())
+                center_wl = max(min(float(self.center_wl.text()),2000),100)
             except:
                 QMessageBox.critical(self,f"Invalid numeric value", f"Invalid numeric value for {self.center_wl.text()}")
                 return
-            kwargs = {'spectro_center_wl' : int(self.center_wl.text())}
+            
+            comm_func = device.set_wavelength
+            kwargs = {'wl':center_wl}
+            
         else:
             print(f'Command {value} not implemented')
             return
         
-        kwargs['command'] = value
+        
+        self.status_label.setText('Moving')
+        self.status_label.setStyleSheet("color: orange;")
         
         self._thread = QThread()
-        self._worker = CommWorker(self.main.device_AndorSpectro,self.device_AndorSpectro.send_command)
+        self._worker = CommWorker(device,comm_func)
         self._worker.moveToThread(self._thread)
 
         self._worker.kwargs = kwargs
 
         self._thread.started.connect(self._worker.run)
-        self._worker.error.connect(self._on_measure_error)
+        self._worker.error.connect(self._on_comm_error)
+        self._worker.completed.connect(self._on_comm_completed)
 
         # cleanup when done
         self._worker.finished.connect(self._thread.quit)
@@ -847,8 +885,36 @@ class UI_AndorSpectro(DraggableFrame):
 
         self._thread.start()
 
-    def _on_measure_error(self, message):
+    def _on_comm_error(self, message):
         QMessageBox.critical(self, "Comm. error", message)
+        self.status_label.setText('Error')
+        self.status_label.setStyleSheet("color: red;")
+        
+        
+    def _on_comm_completed(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("Andor Spectro")
+        if device is None:
+            return
+        try:
+            centre, wavelengths_min, wavelengths_max = device.get_wavelength_window()
+            self.center_wl.blockSignals(True)
+            self.center_wl.line_edit.setText(f"{centre:g}")
+            self.top_wl.line_edit.setText(f"{wavelengths_max:g}")
+            self.bot_wl.line_edit.setText(f"{wavelengths_min:g}")
+            self.center_wl.blockSignals(False)
+        except Exception as e:
+            print(f'Error getting wavelengths: {e}')
+        finally:
+            self.status_label.setText('Ready')
+            self.status_label.setStyleSheet("color: green;")
+        
+        
+        
         
 class UI_Scan(DraggableFrame):
     def __init__(self,main_window,key):

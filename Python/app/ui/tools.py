@@ -157,7 +157,12 @@ class RevertableLineEdit(QLineEdit):
 
     def _store_previous_text(self):
         self._previous_text = self.text()
-        
+    
+    def restore_previous_text(self):
+        # Signals are blocked and will not trigger editingFinished, etc.
+        self.blockSignals(True)
+        self.setText(self._previous_text)
+        self.blockSignals(False)
 
 class LabeledLineEdit(QWidget):
     def __init__(self, title="", parent=None, horizontal = False):
@@ -304,3 +309,26 @@ class HistoryInputDialog(QDialog):
             ]
 
         return value, True
+
+class StackedPairHBoxLayout(QHBoxLayout):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._current_v_layout = None
+
+    def addWidget(self, widget: QWidget, stretch: int = 0, alignment=None):
+        if self._current_v_layout is None:
+            self._current_v_layout = QVBoxLayout()
+            self._add_to_v_layout(widget, stretch, alignment)
+            super().addLayout(self._current_v_layout)
+        else:
+            self._add_to_v_layout(widget, stretch, alignment)
+            self._current_v_layout = None
+
+    def _add_to_v_layout(self, widget, stretch, alignment):
+        if alignment is not None:
+            self._current_v_layout.addWidget(widget, stretch, alignment)
+        else:
+            self._current_v_layout.addWidget(widget, stretch)
+
+
+

@@ -18,6 +18,7 @@ from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImpo
         
 class CommWorker(QObject):
     finished = Signal()  
+    completed = Signal()  
     error = Signal(str)
     value_error = Signal(list)
     
@@ -32,6 +33,7 @@ class CommWorker(QObject):
             val = self.set_fn(device = self.device, **self.kwargs)
             if val:
                 self.value_error.emit(val)
+            self.completed.emit()
         except Exception as e:
             traceback.print_exc()
             self.error.emit(str(e))

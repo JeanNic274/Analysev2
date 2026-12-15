@@ -713,6 +713,7 @@ class Fake_spectro:
         )
 
     def _wavelength_changed(self, value):
+        time.sleep(1)
         center = float(value)
         wavelengths = np.linspace(center - 65.0, center + 65.0, 1024)
         self.sensor_wavelengths_nm.set(wavelengths)

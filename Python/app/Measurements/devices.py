@@ -143,7 +143,10 @@ class DeviceManager:
         if name == "Andor Spectro":
             if self.meas_mode == "fake":
                 from Python.app.Measurements.Fake_instruments import Fake_spectrometer
-                return Handler_Andor(Fake_spectrometer())
+                fake_spectro = Fake_spectrometer()
+                spectro = fake_spectro.spectro
+                camera = fake_spectro.camera
+                return Handler_Andor((spectro,camera))
             
             from pyHegel.pyHegel import instruments
             spectro = instruments.andor.andor_kymera()

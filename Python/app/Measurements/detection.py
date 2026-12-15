@@ -383,7 +383,7 @@ class Handler_Andor:
         )
         return centre, float(wavelengths.min()), float(wavelengths.max())
 
-    def set_wavelength(self, wl):
+    def set_wavelength(self, wl,device = None):
         if wl is None:
             return
         if self.spectro is None:

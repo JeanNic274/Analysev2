@@ -11,7 +11,7 @@ temp_msg("importing numpy")
 import numpy as np
 
 temp_msg("importing PySide6")
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QLabel, QFrame
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QLabel, QFrame, QCheckBox, QDoubleSpinBox, QFormLayout, QComboBox
 from PySide6 import QtGui
 from PySide6.QtCore import QTimer
 
@@ -19,12 +19,13 @@ temp_msg("importing matplotlib")
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
+from matplotlib import ticker
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 temp_msg("importing map funcs")
-from Python.app.Plotting.map import MultiSlider, build_colormap_from_handles
-from Python.app.ui.tools import HistoryInputDialog
+from Python.app.Plotting.map import MultiSlider, build_colormap_from_handles, DraggableCursor
+from Python.app.ui.tools import HistoryInputDialog, StackedPairHBoxLayout
 
 plt.rcParams.update({
     "font.size": 16,
@@ -32,10 +33,11 @@ plt.rcParams.update({
 })
 
 class BasePlot(QWidget):
-    def __init__(self, main_window, buttons = [],xlim = None,yaxis = None, xaxis = None, title = "",ylab = "", xlab = "",n_lines = 1):
+    def __init__(self, main_window, buttons = [],xlim = None,yaxis = None, xaxis = None, title = "",ylab = "", xlab = "",n_lines = 1,orientation = 'H'):
         super().__init__()
         self.main = main_window
-
+        self.orientation = orientation
+        
         self.start_time = time.monotonic()
         self.paused = False
         self.pause_started_at = None
@@ -55,6 +57,7 @@ class BasePlot(QWidget):
         self.xaxis = xaxis
         self.yaxis = yaxis
         self.n_lines = n_lines
+        self.cursors = []
         
 
         sizePolicy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -63,15 +66,20 @@ class BasePlot(QWidget):
         self._build()
 
     def _build(self):
-        self.main_layout = QHBoxLayout(self)
+        if self.orientation=='V':
+            self.main_layout = QVBoxLayout(self)
+            self.button_layout = StackedPairHBoxLayout()
+        elif self.orientation == 'H':
+            self.main_layout = QHBoxLayout(self)
+            self.button_layout = QVBoxLayout()
+        else:
+            self.main_layout = QHBoxLayout(self)
+            self.button_layout = QVBoxLayout()
+            
         self.main_layout.setContentsMargins(0, 0, 0, 0)
 
-        # -----------------
-        # Left: button panel
-        # -----------------
-        self.button_layout = QVBoxLayout()
-        self.button_layout.setContentsMargins(5, 10, 5, 10)
-        self.button_layout.setSpacing(5)
+        self.button_layout.setContentsMargins(5, 5, 5, 5)
+        self.button_layout.setSpacing(1)
         if True:
             btn_get_info = QPushButton("Get Info")
             btn_get_info.setMinimumWidth(100)
@@ -90,19 +98,59 @@ class BasePlot(QWidget):
             btn_clear.clicked.connect(self.clear_plot)
             self.button_layout.addWidget(btn_clear)
 
+        self.button_layout.addWidget(QWidget())
         self.button_layout.addStretch()
 
-        # -----------------
-        # Middle: matplotlib
-        # -----------------
+        self.cursor_selector = QComboBox()
+        self.cursor_selector.setFixedWidth(100)
+        self.cursor_selector.currentIndexChanged.connect(
+            self._select_cursor
+        )
+        self.button_layout.addWidget(QLabel("Cursors"))
+        self.button_layout.addWidget(self.cursor_selector)
+
+        btn_add_cursor = QPushButton("Add Cursor")
+        btn_add_cursor.clicked.connect(self.add_cursor)
+        self.button_layout.addWidget(btn_add_cursor)
+
+        self.cursor_visible = QCheckBox("Visible")
+        self.cursor_visible.setChecked(True)
+        self.cursor_visible.setEnabled(False)
+        self.cursor_visible.toggled.connect(
+            self._set_selected_cursor_visible
+        )
+        self.button_layout.addWidget(self.cursor_visible)
+
+        self.cursor_x = QDoubleSpinBox()
+        self.cursor_y = QDoubleSpinBox()
+
+        for spinbox in (self.cursor_x, self.cursor_y):
+            spinbox.setRange(-1e12, 1e12)
+            spinbox.setDecimals(3)
+            spinbox.setFixedWidth(100)
+            spinbox.setKeyboardTracking(False)
+
+        self.cursor_x.setEnabled(False)
+        self.cursor_y.setEnabled(False)
+        self.cursor_x.valueChanged.connect(self._set_cursor_x)
+        self.cursor_y.valueChanged.connect(self._set_cursor_y)
+
+        self.button_layout.addWidget(QLabel("X:"))
+        self.button_layout.addWidget(QLabel("y:"))
+        self.button_layout.addWidget(self.cursor_x)
+        self.button_layout.addWidget(self.cursor_y)
+
+
+
         graph_layout = QVBoxLayout()
+            
         with plt.style.context('dark_background'):
             self.figure = Figure()
             self.canvas = FigureCanvas(self.figure)
             self.canvas.mpl_connect("button_press_event",self._on_plot_double_click)
             self.toolbar = NavigationToolbar(self.canvas, self)
             self.ax = self.figure.add_subplot(111)
-            self.ax.margins(0,0.01)
+            # self.ax.margins(0,0.01)
     
             self.gen_axis() 
         
@@ -182,6 +230,79 @@ class BasePlot(QWidget):
             self.vlines.append(self.ax.axvline(x,color='yellow',alpha=0.7,zorder=-10))
         self._refresh()      
 
+    def add_cursor(self):
+        x = sum(self.ax.get_xlim()) / 2
+        y = sum(self.ax.get_ylim()) / 2
+
+        cursor = DraggableCursor(
+            self.ax,
+            x_init=x,
+            y_init=y,
+            color="yellow",
+            on_changed=self._cursor_moved,
+        )
+        self.cursors.append(cursor)
+
+        self.cursor_selector.addItem(f"Cursor {len(self.cursors)}")
+        self.cursor_selector.setCurrentIndex(len(self.cursors) - 1)
+        self._select_cursor(len(self.cursors) - 1)
+
+        self.canvas.draw_idle()
+
+    def _selected_cursor(self):
+        index = self.cursor_selector.currentIndex()
+        if 0 <= index < len(self.cursors):
+            return self.cursors[index]
+        return None
+
+    def _select_cursor(self, index):
+        cursor = self.cursors[index] if 0 <= index < len(self.cursors) else None
+
+        enabled = cursor is not None
+        self.cursor_visible.setEnabled(enabled)
+        self.cursor_x.setEnabled(enabled)
+        self.cursor_y.setEnabled(enabled)
+
+        if cursor is None:
+            return
+
+        self.cursor_visible.blockSignals(True)
+        self.cursor_visible.setChecked(cursor.line1.get_visible())
+        self.cursor_visible.blockSignals(False)
+        self._update_cursor_fields(cursor)
+
+    def _update_cursor_fields(self, cursor):
+        x = float(cursor.line1.get_xdata()[0])
+        y = float(cursor.line2.get_ydata()[0])
+
+        self.cursor_x.blockSignals(True)
+        self.cursor_y.blockSignals(True)
+        self.cursor_x.setValue(x)
+        self.cursor_y.setValue(y)
+        self.cursor_x.blockSignals(False)
+        self.cursor_y.blockSignals(False)
+
+    def _cursor_moved(self, cursor):
+        if cursor is self._selected_cursor():
+            self._update_cursor_fields(cursor)
+
+    def _set_selected_cursor_visible(self, visible):
+        cursor = self._selected_cursor()
+        if cursor is not None:
+            cursor.set_visible(visible)
+
+    def _set_cursor_x(self, x):
+        cursor = self._selected_cursor()
+        if cursor is not None:
+            cursor.set_position(x=x)
+
+    def _set_cursor_y(self, y):
+        cursor = self._selected_cursor()
+        if cursor is not None:
+            cursor.set_position(y=y)
+
+
+
     def _on_plot_double_click(self, event):
         if event.dblclick and event.inaxes == self.ax:
             text, ok = HistoryInputDialog.getText(self,"Add Text","Enter text:")
@@ -215,6 +336,7 @@ class BasePlot(QWidget):
             for line,xdata in zip(self.lines,xdatas):
                 line.set_xdata(xdata)
             
+            
         self._refresh()
         
     def gen_axis(self):
@@ -222,6 +344,9 @@ class BasePlot(QWidget):
         self.ax.set_ylabel(self.ylab)
         self.ax.set_xlabel(self.xlab)
         self.ax.set_ylim(0,10)
+        self.ax.xaxis.set_major_locator(ticker.MultipleLocator(10))
+        self.ax.xaxis.set_minor_locator(ticker.MultipleLocator(5))
+        self.ax.margins(0)
         for idx in range(self.n_lines):
             line, = self.ax.plot([],[],color=self.color[idx])
             self.lines.append(line)
@@ -520,7 +645,7 @@ class SpectrometerGraph(QWidget):
         yaxis = 'count'
         xlim = (420,550)
         xlab,ylab = ('Wavelength (nm)', 'Counts')
-        self.graph = BasePlot(self,buttons = buttons, yaxis = yaxis, xlim = xlim, ylab = ylab, xlab = xlab)
+        self.graph = BasePlot(self,buttons = buttons, yaxis = yaxis, xlim = xlim, ylab = ylab, xlab = xlab,orientation = 'V')
         
         
         self.graph._refresh()
@@ -844,3 +969,6 @@ class ScanPlot2D(BaseMap):
     def closeEvent(self, event):
         self.main.graphs_scan[self.name] = None
         return super().closeEvent(event)
+    
+    
+    

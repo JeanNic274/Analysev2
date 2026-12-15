@@ -157,13 +157,17 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(500, self.ensure_scipy_loaded)
 
     def _restore_geometry(self):
-        geometry = self.settings.value("main_window/windowGeometry",None)
+        geometry = self.settings.value("main_window/windowGeometry", None)
         if geometry is not None:
             self.restoreGeometry(geometry)
         else:
             self.resize(1200, 800)
-            
-        splitter_size = self.settings.value("main_window/splitterSizes",None)
+
+        window_state = self.settings.value("main_window/windowState", None)
+        if window_state is not None:
+            self.restoreState(window_state)
+
+        splitter_size = self.settings.value("main_window/splitterSizes", None)
         if splitter_size is not None:
             self.layout.restoreState(splitter_size)
 
@@ -227,6 +231,7 @@ class MainWindow(QMainWindow):
             self.device_manager.disconnect_all_devices()
 
         self.settings.setValue("main_window/windowGeometry", self.saveGeometry())
+        self.settings.setValue("main_window/windowState", self.saveState())
         self.settings.setValue("main_window/splitterSizes", self.layout.saveState())
         self.settings.sync()
         app = QApplication.instance()
@@ -284,6 +289,7 @@ class MainWindow(QMainWindow):
 class DockedSidebar(QDockWidget):
     def __init__(self,main_window):
         super().__init__('Sidebar')
+        self.setObjectName("dock_sidebar")
         self.main = main_window
         self.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetFloatable)
         
@@ -292,4 +298,3 @@ class DockedSidebar(QDockWidget):
             self.setFloating(False)
         else:
             self.setFloating(True)
-            

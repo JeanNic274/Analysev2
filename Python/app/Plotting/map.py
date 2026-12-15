@@ -865,10 +865,70 @@ class MultiSlider(QWidget):
         return closest
         
         
-        
-        
-        
-        
+class DraggableCursor:
+    def __init__(self, ax, x_init=430, y_init=10, on_changed=None, **line_kwargs):
+        self.ax = ax
+        self.line1 = ax.axvline(x_init, picker=5, **line_kwargs)
+        self.line2 = ax.axhline(y_init, picker=5, **line_kwargs)
+        self.on_changed = on_changed
+
+        self.dragging1 = False
+        self.dragging2 = False
+
+        self.canvas = ax.figure.canvas
+        self.cid_press = self.canvas.mpl_connect(
+            "button_press_event", self.on_press
+        )
+        self.cid_motion = self.canvas.mpl_connect(
+            "motion_notify_event", self.on_motion
+        )
+        self.cid_release = self.canvas.mpl_connect(
+            "button_release_event", self.on_release
+        )
+
+    def on_press(self, event):
+        self.on_release(event)
+
+        if event.inaxes != self.ax or event.button != 1:
+            return
+
+        self.dragging1 = self.line1.get_visible() and self.line1.contains(event)[0]
+        self.dragging2 = self.line2.get_visible() and self.line2.contains(event)[0]
+
+    def on_motion(self, event):
+        if not (self.dragging1 or self.dragging2) or event.inaxes != self.ax:
+            return
+
+        moved = False
+
+        if self.dragging1 and event.xdata is not None:
+            self.line1.set_xdata((event.xdata, event.xdata))
+            moved = True
+
+        if self.dragging2 and event.ydata is not None:
+            self.line2.set_ydata((event.ydata, event.ydata))
+            moved = True
+
+        if moved:
+            self.canvas.draw_idle()
+            if self.on_changed is not None:
+                self.on_changed(self)
+
+    def set_position(self, x=None, y=None):
+        if x is not None:
+            self.line1.set_xdata((x, x))
+        if y is not None:
+            self.line2.set_ydata((y, y))
+        self.canvas.draw_idle()
+
+    def set_visible(self, visible):
+        self.line1.set_visible(visible)
+        self.line2.set_visible(visible)
+        self.canvas.draw_idle()
+
+    def on_release(self, event):
+        self.dragging1 = False
+        self.dragging2 = False
         
         
         
