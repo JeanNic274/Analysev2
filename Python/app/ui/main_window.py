@@ -274,6 +274,8 @@ class MainWindow(QMainWindow):
             self.sidebar_measure.UI_FilterWheel.refresh_initial_values()
         if self.device_manager.devices.get("PM100A") is not None:
             self.sidebar_measure.UI_PowerMeter.refresh_initial_values()
+        if self.device_manager.devices.get("Andor Spectro") is not None:
+            self.sidebar_measure.UI_AndorSpectro.refresh_initial_values()
 
 
 

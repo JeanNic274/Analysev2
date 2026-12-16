@@ -383,12 +383,31 @@ class Handler_Andor:
         )
         return centre, float(wavelengths.min()), float(wavelengths.max())
 
-    def set_wavelength(self, wl,device = None):
+    def set_wavelength(self, wl,device = None):# leave device for separate thread communication worker
         if wl is None:
             return
         if self.spectro is None:
             raise ConnectionError("No Kymera spectrometer is connected.")
         self._set(self.spectro.wavelength_nm, float(wl))
+        
+    def set_focus_mirror(self, focus,device = None):# leave device for separate thread communication worker
+        if focus is None:
+            return
+        if self.spectro is None:
+            raise ConnectionError("No Kymera spectrometer is connected.")
+        self._set(self.spectro.focus_mirror_step_pos, int(focus))
+        
+    def set_grating(self, grating_idx,device = None):# leave device for separate thread communication worker
+        if grating_idx is None:
+            return
+        if self.spectro is None:
+            raise ConnectionError("No Kymera spectrometer is connected.")
+        self._set(self.spectro.active_grating, int(grating_idx))
+        
+    def get_focus_mirror(self):
+        if self.spectro is None:
+            raise ConnectionError("No Kymera spectrometer is connected.")
+        self._get(self.spectro.focus_mirror_step_pos)
 
     def full_range_centers(self, first_center=None, wl_to=750, step_nm=100):
         centre, low, high = self.get_wavelength_window()

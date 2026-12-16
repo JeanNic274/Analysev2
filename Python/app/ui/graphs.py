@@ -25,7 +25,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 temp_msg("importing map funcs")
 from Python.app.Plotting.map import MultiSlider, build_colormap_from_handles, DraggableCursor
-from Python.app.ui.tools import HistoryInputDialog, StackedPairHBoxLayout
+from Python.app.ui.tools import HistoryInputDialog, StackedPairHBoxLayout, LabeledLineEdit
 
 plt.rcParams.update({
     "font.size": 16,
@@ -121,22 +121,14 @@ class BasePlot(QWidget):
         )
         self.button_layout.addWidget(self.cursor_visible)
 
-        self.cursor_x = QDoubleSpinBox()
-        self.cursor_y = QDoubleSpinBox()
+        self.cursor_x = LabeledLineEdit("X: ",horizontal=True)
+        self.cursor_x.setFixedWidth(100)
+        self.cursor_y = LabeledLineEdit("Y: ",horizontal=True)
+        self.cursor_y.setFixedWidth(100)
 
-        for spinbox in (self.cursor_x, self.cursor_y):
-            spinbox.setRange(-1e12, 1e12)
-            spinbox.setDecimals(3)
-            spinbox.setFixedWidth(100)
-            spinbox.setKeyboardTracking(False)
+        self.cursor_x.line_edit.editingFinished.connect(self._set_cursor_x)
+        self.cursor_y.line_edit.editingFinished.connect(self._set_cursor_y)
 
-        self.cursor_x.setEnabled(False)
-        self.cursor_y.setEnabled(False)
-        self.cursor_x.valueChanged.connect(self._set_cursor_x)
-        self.cursor_y.valueChanged.connect(self._set_cursor_y)
-
-        self.button_layout.addWidget(QLabel("X:"))
-        self.button_layout.addWidget(QLabel("y:"))
         self.button_layout.addWidget(self.cursor_x)
         self.button_layout.addWidget(self.cursor_y)
 
@@ -272,13 +264,13 @@ class BasePlot(QWidget):
         self._update_cursor_fields(cursor)
 
     def _update_cursor_fields(self, cursor):
-        x = float(cursor.line1.get_xdata()[0])
-        y = float(cursor.line2.get_ydata()[0])
+        x = cursor.line1.get_xdata()[0]
+        y = cursor.line2.get_ydata()[0]
 
         self.cursor_x.blockSignals(True)
         self.cursor_y.blockSignals(True)
-        self.cursor_x.setValue(x)
-        self.cursor_y.setValue(y)
+        self.cursor_x.line_edit.setText(f"{x:.2f}")
+        self.cursor_y.line_edit.setText(f"{y:.2f}")
         self.cursor_x.blockSignals(False)
         self.cursor_y.blockSignals(False)
 
@@ -291,12 +283,14 @@ class BasePlot(QWidget):
         if cursor is not None:
             cursor.set_visible(visible)
 
-    def _set_cursor_x(self, x):
+    def _set_cursor_x(self):
+        x = self.cursor_x.line_edit.text()
         cursor = self._selected_cursor()
         if cursor is not None:
             cursor.set_position(x=x)
 
-    def _set_cursor_y(self, y):
+    def _set_cursor_y(self):
+        y = self.cursor_y.line_edit.text()
         cursor = self._selected_cursor()
         if cursor is not None:
             cursor.set_position(y=y)

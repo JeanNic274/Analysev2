@@ -801,6 +801,22 @@ class UI_AndorSpectro(DraggableFrame):
         
         layer1 = QHBoxLayout()
         
+        grating_col_layout = QVBoxLayout()
+        grating_col_layout.addWidget(QLabel('Grating'))
+        self.grating = MyQComboBox() 
+        # self.grating.setFixedWidth(80)
+        self.grating.addItems(['G1 600L Blz650','pulsed','burst'])
+        self.grating.currentIndexChanged.connect(lambda idx, value='change_grating': self.comm_spectro(value))
+        
+        grating_col_layout.addWidget(self.grating)
+        layer1.addLayout(grating_col_layout)
+        
+        self.grating_focus = LabeledLineEdit("Focus") 
+        self.grating_focus.setFixedWidth(30)
+        self.grating_focus.line_edit.editingFinished.connect(lambda value='move_focus': self.comm_spectro(value))
+        layer1.addWidget(self.grating_focus)
+        layer1.addStretch()
+        
         self.center_wl = LabeledLineEdit("Center Wl. (nm)") 
         self.center_wl.setFixedWidth(80)
         self.center_wl.line_edit.editingFinished.connect(lambda value='move_grating': self.comm_spectro(value))
@@ -815,9 +831,7 @@ class UI_AndorSpectro(DraggableFrame):
         self.bot_wl.line_edit.setReadOnly(True)
         
         
-        layer1.addStretch()
         layer1.addWidget(self.center_wl)
-        layer1.addSpacing(20)
         layer1.addWidget(self.top_wl)
         layer1.addWidget(self.bot_wl)
         
@@ -827,6 +841,7 @@ class UI_AndorSpectro(DraggableFrame):
 
 
     def comm_spectro(self, value = None,button = None):
+        ok=0
         device_manager = getattr(
             self.main,
             "device_manager",
@@ -848,7 +863,7 @@ class UI_AndorSpectro(DraggableFrame):
             return
         
         
-        comm_func = lambda: print('WIP')
+        comm_func = []
         kwargs = {}
         if value == 'move_grating':
             try:
@@ -857,10 +872,33 @@ class UI_AndorSpectro(DraggableFrame):
                 QMessageBox.critical(self,f"Invalid numeric value", f"Invalid numeric value for {self.center_wl.text()}")
                 return
             
-            comm_func = device.set_wavelength
+            comm_func.append(device.set_wavelength)
             kwargs = {'wl':center_wl}
+            ok=1
             
-        else:
+        if value == 'change_grating':
+            try:
+                grating_idx = self.grating.currentIndex()+1
+            except:
+                QMessageBox.critical(self,f"Invalid numeric value", f"Invalid numeric value for {self.center_wl.text()}")
+                return
+            
+            comm_func.append(device.set_grating)
+            kwargs = {'grating_idx':grating_idx}
+            ok=1
+            
+        if value == 'move_focus':
+            try:
+                focus = max(min(int(self.grating_focus.text()),2000),1)
+            except:
+                QMessageBox.critical(self,f"Invalid numeric value", f"Invalid numeric value for {self.center_wl.text()}")
+                return
+            
+            comm_func.append(device.set_focus_mirror)
+            kwargs = {'focus':focus}
+            ok=1
+            
+        if not ok:
             print(f'Command {value} not implemented')
             return
         
@@ -890,7 +928,6 @@ class UI_AndorSpectro(DraggableFrame):
         self.status_label.setText('Error')
         self.status_label.setStyleSheet("color: red;")
         
-        
     def _on_comm_completed(self):
         device_manager = getattr(
             self.main,
@@ -901,18 +938,46 @@ class UI_AndorSpectro(DraggableFrame):
         if device is None:
             return
         try:
-            centre, wavelengths_min, wavelengths_max = device.get_wavelength_window()
-            self.center_wl.blockSignals(True)
-            self.center_wl.line_edit.setText(f"{centre:g}")
-            self.top_wl.line_edit.setText(f"{wavelengths_max:g}")
-            self.bot_wl.line_edit.setText(f"{wavelengths_min:g}")
-            self.center_wl.blockSignals(False)
+            self.refresh_initial_values()
         except Exception as e:
             print(f'Error getting wavelengths: {e}')
         finally:
             self.status_label.setText('Ready')
             self.status_label.setStyleSheet("color: green;")
+            
+    def get_kymera(self,device):
+        if device is None:
+            raise RuntimeError("Device is not connected. Cannot get kymera parameters.")
         
+        wl, wl_l, wl_h = device.get_wavelength_window()
+        focus = cmds.get(device.spectro.focus_mirror_step_pos)
+        grating_idx = cmds.get(device.spectro.active_grating)
+        
+        return wl, wl_l, wl_h, focus, grating_idx
+            
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("Andor Spectro")
+        if device is not None:
+            wl, wl_l, wl_h, focus, grating_idx = self.get_kymera(device)
+            
+            self.center_wl.blockSignals(True)
+            self.center_wl.line_edit.setText(f"{wl:g}")
+            self.top_wl.line_edit.setText(f"{wl_l:g}")
+            self.bot_wl.line_edit.setText(f"{wl_h:g}")
+            self.center_wl.blockSignals(False)
+            
+            self.grating_focus.blockSignals(True)
+            self.grating_focus.line_edit.setText(str(focus))
+            self.grating_focus.blockSignals(False)
+            
+            self.grating.blockSignals(True)
+            self.grating.setCurrentIndex(grating_idx-1)
+            self.grating.blockSignals(False) 
         
         
         

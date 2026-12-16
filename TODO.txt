@@ -58,8 +58,7 @@ Status.getStatusFlagsAllAxis
 
 TODO at uni
 
-check labview white light button name
-get filterwheel's filters
+- [ ] check spectro grating getter with pyhegel for automatisation
 
 
 TODO at implementation

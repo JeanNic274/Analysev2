@@ -689,9 +689,25 @@ class Fake_spectro:
             initial=13.5,
         )
 
+        self._gratings_info = [
+            {
+                "lines_per_mm": 300,
+                "blaze": "300 nm",
+                "home_pos": 0,
+                "offset": 0,
+            },
+            {
+                "lines_per_mm": 600,
+                "blaze": "500 nm",
+                "home_pos": 0,
+                "offset": 0,
+            },
+        ]
+        self.gratings_info = self._gratings_info
+
         self.active_grating = FakeParameter(
             "active_grating",
-            initial=2,
+            initial=1,
             validator=int,
         )
 
@@ -711,7 +727,11 @@ class Fake_spectro:
             validator=lambda value: float(np.clip(value, 400.0, 750.0)),
             on_set=self._wavelength_changed,
         )
-
+        self.focus_mirror_step_pos = FakeParameter(
+            "focus_mirror_step_pos",
+            initial=313,
+            validator=int,
+        )
     def _wavelength_changed(self, value):
         time.sleep(1)
         center = float(value)
@@ -724,7 +744,6 @@ class Fake_spectro:
     def calculate_wavelength_nm(self, pixel_pos):
         pixels = np.asarray(pixel_pos, dtype=float)
         return 420.0 + 0.126 * pixels
-
 
 class Fake_camera:
     def __init__(self, spectro):
@@ -794,6 +813,13 @@ class Fake_spectrometer:
     def cosmic_filter_en(self):
         return self.camera.cosmic_filter_en
 
+    @property
+    def active_grating(self):
+        return self.spectro.active_grating
+
+    @property
+    def focus_mirror_step_pos(self):
+        return self.spectro.focus_mirror_step_pos
     def conf(self, **kwargs):
         return self.camera.conf(**kwargs)
 

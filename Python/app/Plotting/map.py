@@ -916,8 +916,10 @@ class DraggableCursor:
 
     def set_position(self, x=None, y=None):
         if x is not None:
+            x = float(x)
             self.line1.set_xdata((x, x))
         if y is not None:
+            y = float(y)
             self.line2.set_ydata((y, y))
         self.canvas.draw_idle()
 

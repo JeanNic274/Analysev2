@@ -30,9 +30,15 @@ class CommWorker(QObject):
 
     def run(self):
         try:
-            val = self.set_fn(device = self.device, **self.kwargs)
-            if val:
-                self.value_error.emit(val)
+            if isinstance(self.set_fn,(list,tuple)):
+                for set_fn in self.set_fn:
+                    val = set_fn(device = self.device, **self.kwargs)
+                    if val:
+                        self.value_error.emit(val)
+            else:
+                val = self.set_fn(device = self.device, **self.kwargs)
+                if val:
+                    self.value_error.emit(val)
             self.completed.emit()
         except Exception as e:
             traceback.print_exc()
