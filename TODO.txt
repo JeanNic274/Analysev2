@@ -60,7 +60,7 @@ Status.getStatusFlagsAllAxis
 
 TODO at uni
 
-- [ ] check spectro grating getter with pyhegel for automatisation
+- [ ] check spectro grating getter with pyhegel for automatisation (get list and send to qcombobox)
 
 
 TODO at implementation
