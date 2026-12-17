@@ -42,10 +42,12 @@
 - [x] check parent folder to keep file highlight when swapping folder
 - [x] add error catch when loading graphs (file not found when wrong path bc of computer)
 - [ ] load graph custom labels
+- [ ] lazy/parallel import for pyhegel
 
 - [ ] Filterwheel/mh150/esp300 header func need to complete
 
 - [ ] Spectrometer
+- [ ] trpl
 - [ ] Fix slow filterhweel
 - [ ] Check spectro scan function -> maybe rework scan func overall with np.sum()
 - [ ] Add goto button for scan detection (move filter wheel and mirrors)
