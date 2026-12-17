@@ -25,7 +25,7 @@ class Toolbar(QWidget):
         btn_row = QWidget()
         btn_layout = QVBoxLayout(btn_row)
         btn_layout.setContentsMargins(0, 0, 0, 0)
-
+        btn_layout.setSpacing(8)
         btn_save_mng = QPushButton("Save Manager")
         btn_save_mng.setFixedWidth(150)
         btn_save_mng.clicked.connect(self._open_save_mng)

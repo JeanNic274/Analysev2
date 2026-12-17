@@ -1,6 +1,9 @@
-import pstats
-profile = pstats.Stats("profile.prof")
+from PySide6.QtWidgets import QApplication, QGridLayout, QPushButton, QStyle, QWidget
 
-profile.print_callers("get_layout")
-profile.print_callers("get_text_width_height_descent")
-profile.print_stats("refresh_curves|refresh_curve|_refresh|legend|tight_layout")
+app = QApplication([])
+win = QWidget()
+grid = QGridLayout(win)
+for i, sp in enumerate(QStyle.StandardPixmap):
+    grid.addWidget(QPushButton(win.style().standardIcon(sp), sp.name), i // 4, i % 4)
+win.show()
+app.exec()

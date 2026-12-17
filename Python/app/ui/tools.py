@@ -1,8 +1,8 @@
 from PySide6.QtWidgets import (
-    QLineEdit, QWidget, QSpinBox, QVBoxLayout, QLabel, QComboBox, QHBoxLayout, QFrame, QApplication, QDialogButtonBox, QDialog
+    QLineEdit, QWidget, QSpinBox, QVBoxLayout, QLabel, QComboBox, QHBoxLayout, QFrame, QApplication, QDialogButtonBox, QDialog, QCheckBox, QStyleOptionViewItem, QStyledItemDelegate, QStyle
 )
 from PySide6.QtCore import Qt, QSettings, QMimeData
-from PySide6.QtGui import QDrag, QKeyEvent
+from PySide6.QtGui import QDrag, QKeyEvent, QBrush, QColor
 
 def resize_table_to_contents(table):
     header_height = table.horizontalHeader().height()
@@ -17,7 +17,6 @@ class DraggableFrame(QFrame):
         super().__init__(*args, **kwargs)
         self._drag_start_pos = None
         self.key = key
-
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint()
@@ -131,7 +130,24 @@ class ReorderableContainer(QWidget):
         for w in widgets_by_key.values():
             self.layout_.addWidget(w)
     
-    
+
+class HoverColorDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        option = QStyleOptionViewItem(option)
+        self.initStyleOption(option, index)
+
+        if option.state & QStyle.State_MouseOver:
+            is_highlighted = bool(index.data(Qt.UserRole + 2))
+            color = QColor("#51a8ff") if is_highlighted else QColor("#7a7a7a")
+            option.backgroundBrush = QBrush(color)
+
+        style = option.widget.style() if option.widget else QApplication.style()
+        style.drawControl(
+            QStyle.CE_ItemViewItem,
+            option,
+            painter,
+            option.widget,
+        )
     
 class RevertableLineEdit(QLineEdit):
     def __init__(self, *args, **kwargs):
@@ -330,5 +346,29 @@ class StackedPairHBoxLayout(QHBoxLayout):
         else:
             self._current_v_layout.addWidget(widget, stretch)
 
+
+
+class LightIndicator(QCheckBox):
+    def __init__(self, text = "",color_on = "#00C853", color_off = "#2E5D35", parent = None, tristate = False):
+        super().__init__(text,parent, tristate=tristate)
+
+        self.setStyleSheet(f"""
+            QCheckBox, QCheckBox:disabled {{
+                color: white;
+            }}
+            QCheckBox::indicator {{
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border: 1px solid #777777;
+                background-color: {color_off};
+            }}
+
+            QCheckBox::indicator:checked {{
+                border: 1px solid {color_on};
+                background-color: {color_on};
+                image: none;
+            }}
+        """)
 
 

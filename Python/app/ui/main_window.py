@@ -36,7 +36,7 @@ import matplotlib
 
 
 temp_msg('importing PySide6')
-from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget
+from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QStackedWidget, QPushButton, QApplication, QSplitter, QVBoxLayout, QDockWidget, QMessageBox
 from PySide6.QtGui import QGuiApplication, Qt
 from PySide6.QtCore import QSettings, QObject, QTimer, Signal, QThread
 
@@ -98,6 +98,7 @@ class MainWindow(QMainWindow):
         self.session_number = self._get_session_number()
         self.measure_number = -1
         print(f"Session #{self.session_number}")
+        self.close_attempts= 0
         
         self.selected_files = {}
         self.datasets = {}
@@ -199,6 +200,7 @@ class MainWindow(QMainWindow):
 
         self._scipy_loading = True
         self._scipy_thread = QThread(self)
+        self._scipy_thread.setObjectName("SciPy loader")
         self._scipy_loader = SciPyLoader()
         self._scipy_loader.moveToThread(self._scipy_thread)
 
@@ -226,7 +228,83 @@ class MainWindow(QMainWindow):
             f"[{datetime.now().strftime('%H:%M:%S')}] SciPy loading failed: {error}"
         )
     
+    def _stop_workers(self, timeout_ms=5000):
+        measure = self.sidebar_measure
+        nano = measure.UI_NanoPos
+
+        workers = [
+            getattr(measure.UI_MH150, "_cont_worker", None),
+            getattr(measure.UI_AndorCamera, "_worker", None),
+            getattr(measure.UI_AndorSpectro, "_worker", None),
+            getattr(measure.UI_Scan, "_scan_worker", None),
+            getattr(measure.UI_FilterWheel, "_esp300_worker", None),
+            getattr(measure.UI_PowerMeter, "_cont_worker", None),
+            getattr(self, "_scipy_loader", None),
+        ]
+        workers.extend(getattr(nano, "_cont_worker", {}).values())
+        workers.extend(getattr(nano, "_param_worker", {}).values())
+
+        # Continuous readers and scans provide cooperative stop methods.
+        for worker in workers:
+            if worker is None:
+                continue
+            stop = getattr(worker, "stop", None)
+            request_stop = getattr(worker, "request_stop", None)
+            if callable(stop):
+                stop()
+            elif callable(request_stop):
+                request_stop()
+
+        threads = [
+            getattr(self, "_scipy_thread", None),
+            getattr(measure.UI_MH150, "_cont_thread", None),
+            getattr(measure.UI_AndorCamera, "_thread", None),
+            getattr(measure.UI_AndorSpectro, "_thread", None),
+            getattr(measure.UI_Scan, "_scan_thread", None),
+            getattr(measure.UI_FilterWheel, "_esp300_thread", None),
+            getattr(measure.UI_PowerMeter, "_cont_thread", None),
+            getattr(measure.UI_PowerMeter, "_thread", None),
+            getattr(measure.UI_Laser, "_thread", None),
+        ]
+        threads.extend(getattr(nano, "_cont_thread", {}).values())
+        threads.extend(getattr(nano, "_param_thread", {}).values())
+
+        unique_threads = {thread for thread in threads if thread is not None}
+
+        for thread in unique_threads:
+            name = thread.objectName() or f"unnamed thread ({thread})"
+            if thread.isRunning():
+                print(f"Requesting thread shutdown: {name}")
+                thread.quit()
+
+        all_stopped = True
+        for thread in unique_threads:
+            name = thread.objectName() or f"unnamed thread ({thread})"
+            stopped = not thread.isRunning() or thread.wait(timeout_ms)
+            print(f"Thread {name}: {'stopped' if stopped else 'STILL RUNNING'}")
+            all_stopped = all_stopped and stopped
+
+        return all_stopped
+
     def closeEvent(self, event):
+        if not self._stop_workers():
+            if self.close_attempts<3:
+                self.close_attempts+=1
+                self.statusBar().showMessage(
+                    f"A worker is still running. Wait for it to finish, then close again ({self.close_attempts})."
+                )
+                
+                QMessageBox.critical(
+                    self,
+                    "Could not close app",
+                    f"Could not close app, a worker is still running.\nAttempt {self.close_attempts}/3 before forcing close which may lose data.",
+                )
+                event.ignore()
+                return
+            self.statusBar().showMessage(
+                "A worker is still running. Forcing close, this may lose data."
+            )
+
         if self.measurement_mode_on:
             self.device_manager.disconnect_all_devices()
 
@@ -234,16 +312,15 @@ class MainWindow(QMainWindow):
         self.settings.setValue("main_window/windowState", self.saveState())
         self.settings.setValue("main_window/splitterSizes", self.layout.saveState())
         self.settings.sync()
+
         app = QApplication.instance()
         if app is not None:
             for window in app.topLevelWidgets():
                 if window is not self:
                     window.close()
-        print(
-            f"Closing Python.app. Runtime: {time.monotonic()-t:.3f} s",
-            flush=True,
-        )
+
         event.accept()
+    
         
     def start_measurement_mode(self):
         if not self.measurement_mode_on:
@@ -254,14 +331,10 @@ class MainWindow(QMainWindow):
             self.measurement_mode_on = True
             
             self.sidebar.setCurrentIndex(1) 
-            
-        # self.device_spectrometer = self.device_manager.connect_device("spectrometer")
-        # self.device_MH150 = self.device_manager.connect_device("MH150")
-        # self.device_laser = self.device_manager.connect_device("laser")
-        # self.device_nanopositionner = self.device_manager.connect_device(
-        #     "nanopositionner"
-        # )
-        # self.device_ESP300 = self.device_manager.connect_device("ESP300")
+        else:
+            self.sidebar.setCurrentIndex(1)
+            return 
+        
         self.device_manager.connect_all_devices()
         
         if self.device_manager.devices.get("nanopositionner") is not None:
@@ -276,6 +349,7 @@ class MainWindow(QMainWindow):
             self.sidebar_measure.UI_PowerMeter.refresh_initial_values()
         if self.device_manager.devices.get("Andor Spectro") is not None:
             self.sidebar_measure.UI_AndorSpectro.refresh_initial_values()
+            self.sidebar_measure.UI_AndorCamera.refresh_initial_values()
 
 
 

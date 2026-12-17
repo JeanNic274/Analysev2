@@ -25,7 +25,7 @@ import serial
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QAbstractItemView,
-    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout
+    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout, QStyle
 )
 from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint, QTimer
 from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
@@ -37,7 +37,7 @@ from Python.app.Processing.misc import browse
 temp_msg('loading app processing funcs 2/8')
 from Python.app.Processing.io import create_file_header
 temp_msg('loading app processing funcs 3/8')
-from Python.app.ui.tools import resize_table_to_contents, RevertableLineEdit, LabeledLineEdit, NoScrollSpinBox, MyQComboBox, DraggableFrame, ReorderableContainer
+from Python.app.ui.tools import resize_table_to_contents, RevertableLineEdit, LabeledLineEdit, NoScrollSpinBox, MyQComboBox, DraggableFrame, ReorderableContainer, LightIndicator, HoverColorDelegate
 temp_msg('loading app processing funcs 4/8')
 from Python.app.ui.graphs import SpectrometerGraph, RateGraph, ScanPlot1D, ScanPlot2D
 temp_msg('loading app processing funcs 5/8')
@@ -90,11 +90,14 @@ class SidebarView(QWidget):
         layout.addLayout(self.top_layout)
         
         layout_top = QHBoxLayout()
-        btn_refresh = QPushButton("⟳")
+        btn_refresh = QPushButton()
+        icon_refresh = QIcon()
+        icon_refresh.addFile(str(Path("data","assets","refresh.svg")))
+        btn_refresh.setIcon(icon_refresh)
         btn_refresh.setFixedWidth(30)
         btn_refresh.clicked.connect(self.refresh_tree)
-        layout_top.addWidget(btn_refresh)#
-        layout_top.addWidget(self.path_input)#
+        layout_top.addWidget(btn_refresh)
+        layout_top.addWidget(self.path_input)
         layout.addLayout(layout_top)
         
         layout_btn = QHBoxLayout()
@@ -114,7 +117,16 @@ class SidebarView(QWidget):
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.NoSelection)
-        self.tree.setStyleSheet("""font-size: 10pt;""")
+        self.tree.setSelectionMode(QAbstractItemView.NoSelection)
+        self.tree.setMouseTracking(True)
+        self.tree.viewport().setMouseTracking(True)
+        self.tree.viewport().setAttribute(Qt.WA_Hover, True)
+        self.tree.setItemDelegate(HoverColorDelegate(self.tree))
+        self.tree.setStyleSheet("""
+            QTreeWidget {
+                font-size: 10pt;
+            }
+        """)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._show_tree_context_menu)
         self.populate_tree(self.path)
@@ -279,8 +291,6 @@ class SidebarView(QWidget):
                 f"Could not open {path.name}:\n{error}",
             )
         
-        
-        
     def _clear_selection(self):
         self.main.plot_area.remove_all()
         self.main.selected_files[self.main.plot_area_index] = []
@@ -329,6 +339,8 @@ class SidebarMeasure(QScrollArea):
         """)
         
         self.container = ReorderableContainer()
+        self.container.setObjectName("sidebarMeasureContainer")
+        self.container.setStyleSheet("#sidebarMeasureContainer > QFrame { border: 2px solid #4d4d4d; border-radius: 4px; }")
         self.layout = QVBoxLayout()
         self.layout.setContentsMargins(4, 4, 4, 4)
         self.layout.setAlignment(Qt.AlignTop)
@@ -410,26 +422,9 @@ class UI_MH150(DraggableFrame):
         
         layer0.addStretch()
         
-        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
-        self.btn_connect.setStyleSheet("""
-            QCheckBox, QCheckBox:disabled {
-                color: white;
-            }
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #777777;
-                background-color: #2E5D35;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #00C853;
-                background-color: #00C853;
-            }
-        """)
         
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
@@ -541,6 +536,7 @@ class UI_MH150(DraggableFrame):
         
 
         self._cont_thread = QThread()
+        self._cont_thread.setObjectName("MH150 Continuous Read Worker")
         self._cont_worker = ContinuousReadWorker(device.countRates, interval_ms=500)
         self._cont_worker.moveToThread(self._cont_thread)
 
@@ -620,7 +616,18 @@ class UI_AndorCamera(DraggableFrame):
         self.layout.setSpacing(5)
         self.layout.setContentsMargins(5, 1, 5, 1)
         
-        self.layout.addWidget(QLabel('Spectrometer'))
+        
+        layer0 = QHBoxLayout()
+        layer0.addWidget(QLabel('Andor iDus'))
+        
+        layer0.addStretch()
+        
+        self.btn_connect = LightIndicator("Con.")
+        self.btn_connect.setLayoutDirection(Qt.RightToLeft)
+        self.btn_connect.setToolTip("Connect/Disconnect")
+        
+        self.btn_connect.toggled.connect(self.connect_toggle)
+        layer0.addWidget(self.btn_connect)
         
         self.btn_measure = QPushButton('Acquire') 
         self.btn_measure.setCheckable(True)
@@ -632,10 +639,15 @@ class UI_AndorCamera(DraggableFrame):
         
         self.btn_save = QCheckBox()
         self.btn_save.setText('save')
+        self.btn_save.setLayoutDirection(Qt.RightToLeft)
         
         self.acc = NoScrollSpinBox()
         self.acc.setToolTip('Number of accumulations')
-        self.acc.setMaximumWidth(60)
+        self.acc.setMaximumWidth(40)
+        
+        
+        self.btn_read_cont = QPushButton('Read. Cont.')
+        
         
         layer1.addWidget(self.btn_measure)
         layer1.addStretch()
@@ -644,8 +656,36 @@ class UI_AndorCamera(DraggableFrame):
         layer1.addWidget(QLabel('Acc.'))
         layer1.addWidget(self.acc)
         
+        self.layout.addLayout(layer0)
         self.layout.addLayout(layer1)
-        
+
+
+    def connect_toggle(self, checked):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        try:
+            if checked:
+                device_manager.connect_device("Andor Spectro")
+            else:
+                self.btn_read_cont.blockSignals(True)
+                self.btn_read_cont.setChecked(False)
+                self.btn_read_cont.blockSignals(False)
+                self._stop_continuous_read()
+                device_manager.disconnect_device("Andor Spectro")
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "Andor Spectro error",
+                f"Failed to {'connect' if checked else 'disconnect'}: {exc}",
+            )
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(not checked)
+            self.btn_connect.blockSignals(False)
+            return
+
 
     def start_measure(self, checked = False):
         if not checked:
@@ -701,6 +741,7 @@ class UI_AndorCamera(DraggableFrame):
         
             
         self._thread = QThread()
+        self._thread.setObjectName("Andor iDus Camera Measure Worker")
         self._worker = MeasureWorker(meas_fn)
         self._worker.moveToThread(self._thread)
 
@@ -746,7 +787,7 @@ class UI_AndorCamera(DraggableFrame):
     def _on_measure_finished(self):
         self.btn_measure.blockSignals(True)
         self.btn_measure.setChecked(False)
-        self.btn_measure.setText('Measure')
+        self.btn_measure.setText('Acquire')
         self.btn_measure.blockSignals(False)
         
     def _clear_refs(self):
@@ -771,6 +812,20 @@ class UI_AndorCamera(DraggableFrame):
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Measurement error: {message}")
         QMessageBox.critical(self, "Measurement error", message)      
 
+    def _stop_continuous_read(self):
+        pass
+
+    def refresh_initial_values(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        device = device_manager.devices.get("Andor Spectro")
+        if device is not None:
+            self.btn_connect.blockSignals(True)
+            self.btn_connect.setChecked(True)
+            self.btn_connect.blockSignals(False)
 
 
 
@@ -793,7 +848,7 @@ class UI_AndorSpectro(DraggableFrame):
         self.layout.setContentsMargins(5, 1, 5, 1)
         
         layer0 = QHBoxLayout()
-        layer0.addWidget(QLabel('Andor Spectro'))
+        layer0.addWidget(QLabel('Andor Kymera'))
         layer0.addStretch()
         self.status_label = QLabel('Ready')
         self.status_label.setStyleSheet("color: green;")
@@ -906,7 +961,9 @@ class UI_AndorSpectro(DraggableFrame):
         self.status_label.setText('Moving')
         self.status_label.setStyleSheet("color: orange;")
         
-        self._thread = QThread()
+        self._thread = QThread()        
+        self._thread.setObjectName("Andor Kymera Spectrometer Communication Worker")
+
         self._worker = CommWorker(device,comm_func)
         self._worker.moveToThread(self._thread)
 
@@ -1235,6 +1292,7 @@ class UI_Scan(DraggableFrame):
             return
         
         self._scan_thread = QThread()
+        self._scan_thread.setObjectName("Scan Worker")
         self._scan_worker = ScanWorker(axes, move_fns, measure_fn, sess_nb=sess_nb, meas_nb = meas_nb, file_path = file_path, value_idx = value_idx, slice_idx = slice_idx,save_points = save_points,meas_names = meas_names)
         self._scan_worker.moveToThread(self._scan_thread)
 
@@ -1346,49 +1404,17 @@ class UI_Laser(DraggableFrame):
         layer0.addStretch()
         
         
-        self.is_error_checkbox = QCheckBox("Error")
+        self.is_error_checkbox = LightIndicator("Error",color_on = "#ff0000", color_off = "#5c0000")
         self.is_error_checkbox.setLayoutDirection(Qt.RightToLeft)
-        self.is_error_checkbox.setFixedSize(22, 22)
         self.is_error_checkbox.setEnabled(False)
         self.is_error_checkbox.setToolTip("Laser Driver Error Status")
-        self.is_error_checkbox.setStyleSheet("""
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #2e0b00;
-                background-color: #5c0000;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #ff0000;
-                background-color: #ff0000;
-            }
-        """)
 
         
         layer0.addWidget(self.is_error_checkbox)
         
-        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
-        self.btn_connect.setStyleSheet("""
-            QCheckBox, QCheckBox:disabled {
-                color: white;
-            }
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #777777;
-                background-color: #2E5D35;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #00C853;
-                background-color: #00C853;
-            }
-        """)
         
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
@@ -1500,6 +1526,7 @@ class UI_Laser(DraggableFrame):
             return
         
         self._thread = QThread()
+        self._thread.setObjectName("PicoQuant Laser TaikoPDLM1 Communication Worker")
         self._worker = CommWorker(device,self.set_laser)
         self._worker.moveToThread(self._thread)
 
@@ -1659,26 +1686,9 @@ class UI_NanoPos(DraggableFrame):
         btn_move_pan.clicked.connect(self._open_move_panel)
         header.addWidget(btn_move_pan)
         
-        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
-        self.btn_connect.setStyleSheet("""
-            QCheckBox, QCheckBox:disabled {
-                color: white;
-            }
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #777777;
-                background-color: #2E5D35;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #00C853;
-                background-color: #00C853;
-            }
-        """)
         
         self.btn_connect.toggled.connect(self.connect_toggle)
         header.addStretch()
@@ -1754,24 +1764,10 @@ class UI_NanoPos(DraggableFrame):
             self.rng_inputs[ax] = rng
             grid.addWidget(rng, 3, 1)
 
-            in_range = QCheckBox()
+            in_range = LightIndicator()
             in_range.setFixedSize(22, 22)
             in_range.setEnabled(False)
             in_range.setToolTip("Axis target range")
-            in_range.setStyleSheet("""
-                QCheckBox::indicator {
-                    width: 12px;
-                    height: 12px;
-                    border-radius: 6px;
-                    border: 1px solid #777777;
-                    background-color: #2E5D35;
-                }
-
-                QCheckBox::indicator:checked {
-                    border: 1px solid #00C853;
-                    background-color: #00C853;
-                }
-            """)
 
             self.target_range_labels[ax] = in_range
             grid.addWidget(in_range, 3, 1, alignment=Qt.AlignRight | Qt.AlignVCenter)
@@ -1792,49 +1788,15 @@ class UI_NanoPos(DraggableFrame):
             grid.addWidget(QLabel("Read Volt.(mV)"), 4, 2)
             
 
-            fw_limit = QCheckBox("FWD lim")
+            fw_limit = LightIndicator("FWD lim")
             fw_limit.setEnabled(False)
             fw_limit.setToolTip("Axis forward limit reached")
-            fw_limit.setStyleSheet("""
-                QCheckBox, QCheckBox:disabled {
-                    color: white;
-                }
-                QCheckBox::indicator {
-                    width: 12px;
-                    height: 12px;
-                    border-radius: 6px;
-                    border: 1px solid #777777;
-                    background-color: #2E5D35;
-                }
-
-                QCheckBox::indicator:checked {
-                    border: 1px solid #00C853;
-                    background-color: #00C853;
-                }
-            """)
             self.fwd_lim_labels[ax] = fw_limit
             grid.addWidget(fw_limit, 4, 3)
             
-            bw_limit = QCheckBox("BKD lim")
+            bw_limit = LightIndicator("BKD lim")
             bw_limit.setEnabled(False)
             bw_limit.setToolTip("Axis backward limit reached")
-            bw_limit.setStyleSheet("""
-                QCheckBox, QCheckBox:disabled {
-                    color: white;
-                }
-                QCheckBox::indicator {
-                    width: 12px;
-                    height: 12px;
-                    border-radius: 6px;
-                    border: 1px solid #777777;
-                    background-color: #2E5D35;
-                }
-
-                QCheckBox::indicator:checked {
-                    border: 1px solid #00C853;
-                    background-color: #00C853;
-                }
-            """)
             self.bkw_lim_labels[ax] = bw_limit
             grid.addWidget(bw_limit, 5, 3)
 
@@ -1861,24 +1823,10 @@ class UI_NanoPos(DraggableFrame):
 
             
             
-            valid = QCheckBox()
+            valid = LightIndicator()
             valid.setFixedSize(22, 22)
             valid.setEnabled(False)
             valid.setToolTip("Axis reference position valid")
-            valid.setStyleSheet("""
-                QCheckBox::indicator {
-                    width: 12px;
-                    height: 12px;
-                    border-radius: 6px;
-                    border: 1px solid #777777;
-                    background-color: #2E5D35;
-                }
-
-                QCheckBox::indicator:checked {
-                    border: 1px solid #00C853;
-                    background-color: #00C853;
-                }
-            """)
 
             self.valid_checks[ax] = valid
             grid.addWidget(valid, 5, 1, alignment=Qt.AlignRight | Qt.AlignVCenter)
@@ -2053,6 +2001,7 @@ class UI_NanoPos(DraggableFrame):
             return
 
         thread = QThread()
+        thread.setObjectName(f"AttoCube Nanopositionner Set Parameter (axis {axis}) Worker")
         worker = SetParamWorker(execute)
         self._param_thread[axis] = thread
         self._param_worker[axis] = worker
@@ -2186,6 +2135,7 @@ class UI_NanoPos(DraggableFrame):
             return result
 
         self._cont_thread["all"] = QThread()
+        self._cont_thread["all"].setObjectName(f"AttoCube Nanopositionner Continuous Read All Worker")
         self._cont_worker["all"] = ContinuousReadWorker(measure_fn,interval_ms=200,)
         self._cont_worker["all"].moveToThread(self._cont_thread["all"])
 
@@ -2646,26 +2596,9 @@ class UI_FilterWheel(DraggableFrame):
         
         layer0.addStretch()
         
-        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
-        self.btn_connect.setStyleSheet("""
-            QCheckBox, QCheckBox:disabled {
-                color: white;
-            }
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #777777;
-                background-color: #2E5D35;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #00C853;
-                background-color: #00C853;
-            }
-        """)
         
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
@@ -2793,6 +2726,7 @@ class UI_FilterWheel(DraggableFrame):
         self._esp300_busy = True
         
         self._esp300_thread = QThread()
+        self._esp300_thread.setObjectName(f"ESP300 Visa Communication Worker")
         self._esp300_worker = VisaWorker(
             device.device_visa,
             axis,
@@ -3047,26 +2981,9 @@ class UI_PowerMeter(DraggableFrame):
         layer0.addStretch()
         
         
-        self.btn_connect = QCheckBox("Con.")
+        self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
-        self.btn_connect.setStyleSheet("""
-            QCheckBox, QCheckBox:disabled {
-                color: white;
-            }
-            QCheckBox::indicator {
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                border: 1px solid #777777;
-                background-color: #2E5D35;
-            }
-
-            QCheckBox::indicator:checked {
-                border: 1px solid #00C853;
-                background-color: #00C853;
-            }
-        """)
         
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
@@ -3228,6 +3145,7 @@ class UI_PowerMeter(DraggableFrame):
             return
 
         self._cont_thread = QThread()
+        self._cont_thread.setObjectName(f"PowerMeter TL PM100A Continuous Read Worker")
         self._cont_worker = ContinuousReadWorker(
             lambda: self.read_power_only(device),
             interval_ms=500,
@@ -3312,6 +3230,7 @@ class UI_PowerMeter(DraggableFrame):
             return
         
         self._thread = QThread()
+        self._thread.setObjectName(f"PowerMeter TL PM100A Communication Worker")
         self._worker = CommWorker(device,self.set_powermeter)
         self._worker.moveToThread(self._thread)
 
