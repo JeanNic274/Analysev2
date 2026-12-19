@@ -341,7 +341,7 @@ class VisaWorker(QObject):
 class SciPyLoader(QObject):
     loaded = Signal(object)
     failed = Signal(str)
-
+    finished = Signal()
     def run(self):
         try:
             import scipy
@@ -359,3 +359,5 @@ class SciPyLoader(QObject):
             self.loaded.emit(modules)
         except Exception as exc:
             self.failed.emit(str(exc))
+        finally:
+            self.finished.emit()

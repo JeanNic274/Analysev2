@@ -207,10 +207,20 @@ class MainWindow(QMainWindow):
         self._scipy_thread.started.connect(self._scipy_loader.run)
         self._scipy_loader.loaded.connect(self._scipy_loaded_callback)
         self._scipy_loader.failed.connect(self._scipy_failed_callback)
-        self._scipy_loader.loaded.connect(self._scipy_thread.quit)
-        self._scipy_loader.failed.connect(self._scipy_thread.quit)
+        
+        self._scipy_loader.finished.connect(self._scipy_thread.quit)
+        self._scipy_loader.finished.connect(self._scipy_loader.deleteLater)
+        self._scipy_thread.finished.connect(self._scipy_thread.deleteLater)
+        self._scipy_thread.finished.connect(lambda:self._clear_scan_refs("_scipy_loader","_scipy_thread"))
 
         self._scipy_thread.start()
+        
+    def _clear_scan_refs(self, worker = None, thread = None, object = None):
+        object = self if object is None else object
+        if isinstance(worker,str):
+            setattr(object,worker,None)
+        if isinstance(thread,str):
+            setattr(object,thread,None)
 
     def _scipy_loaded_callback(self, modules):
         with self._scipy_lock:
@@ -271,18 +281,27 @@ class MainWindow(QMainWindow):
 
         unique_threads = {thread for thread in threads if thread is not None}
 
-        for thread in unique_threads:
-            name = thread.objectName() or f"unnamed thread ({thread})"
-            if thread.isRunning():
-                print(f"Requesting thread shutdown: {name}")
-                thread.quit()
-
         all_stopped = True
+
         for thread in unique_threads:
-            name = thread.objectName() or f"unnamed thread ({thread})"
-            stopped = not thread.isRunning() or thread.wait(timeout_ms)
-            print(f"Thread {name}: {'stopped' if stopped else 'STILL RUNNING'}")
-            all_stopped = all_stopped and stopped
+            try:
+                name = thread.objectName() or f"unnamed thread ({thread})"
+                if thread.isRunning():
+                    print(f"Requesting thread shutdown: {name}")
+                    thread.quit()
+            except RuntimeError:
+                # The QThread's C++ object was already deleted
+                continue
+
+        for thread in unique_threads:
+            try:
+                name = thread.objectName() or f"unnamed thread ({thread})"
+                stopped = not thread.isRunning() or thread.wait(timeout_ms)
+                print(f"Thread {name}: {'stopped' if stopped else 'STILL RUNNING'}")
+                all_stopped = all_stopped and stopped
+            except RuntimeError:
+                # A finished thread may be deleted between the loops
+                continue
 
         return all_stopped
 
