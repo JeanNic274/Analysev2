@@ -15,6 +15,7 @@ temp_msg('starting pyHegel')
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 # from pyHegel.pyHegel import instruments
 # from Python.app.Measurements.devices import *
+from snAPI.Main import snAPI, MeasMode
 
 # try: from snAPI.Main import *
 # except ImportError as e: print(e)
@@ -52,10 +53,10 @@ class Handler_MH150:
 
         return tuple(counts[index] for index in channels) + (total,)
 
-    def startHistogram(self):
-        if hasattr(self.device, "initDevice"):
-            return self.device.initDevice()
-        raise AttributeError("snAPI device has no initDevice method")
+    def acqHistogram(self, acqTime = 60000):
+        if getattr(self.device,"deviceConfig").get('MeasMode') != 1:
+            self.initDevice(MeasMode.T3)
+        self.device.histogram.measure(acqTime=acqTime, waitFinished=True)
 
     def close(self):
         parent = getattr(self.device, "parent", None)

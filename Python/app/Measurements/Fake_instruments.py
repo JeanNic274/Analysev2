@@ -1,5 +1,4 @@
 
-from fileinput import close
 import time
 import numpy as np
 import sys
@@ -93,14 +92,202 @@ class FakeSpectrumMeasurement():
 
 
 
-class Fake_MH150():
-    def __init__(self):
+    
+
+class FakeHistogram:
+
+    def __init__(self, parent):
+        self.parent = parent
+        self.ref_channel = 0
+        self.num_bins = 65536
+        self.bin_width = 1
+        self.data = np.zeros((5, self.num_bins), dtype=np.uint32)
+        self.bins = np.arange(self.num_bins, dtype=np.int64) * self.bin_width
+        self._finished = True
+
+    def setRefChannel(self, channel=0):
+        self.ref_channel = int(channel)
+
+    def setNumBins(self, numBins=65536):
+        numBins = int(numBins)
+        if numBins <= 0:
+            raise ValueError("numBins must be greater than zero")
+        self.num_bins = numBins
+
+    def setBinWidth(self, binWidth=None):
+        if binWidth is None:
+            binWidth = 1
+        binWidth = int(binWidth)
+        if binWidth <= 0:
+            raise ValueError("binWidth must be greater than zero")
+        self.bin_width = binWidth
+
+    def measure(self, acqTime=1000, waitFinished=True, savePTU=False):
+        """Generate a histogram; acquisition time is in milliseconds."""
+        del waitFinished, savePTU  # Accepted for snAPI call compatibility.
+
+        seconds = max(float(acqTime), 0.0) / 1000.0
+        self.bins = np.arange(self.num_bins, dtype=np.int64) * self.bin_width
+        self.data = np.zeros((5, self.num_bins), dtype=np.uint32)
+
+        # Simulated sync and four detector-channel rates.
+        rates = np.array([1e6, 25000, 18000, 12000, 8000], dtype=float)
+        centers = np.linspace(
+            self.num_bins * 0.2,
+            self.num_bins * 0.8,
+            5,
+        )
+        sigma = max(self.num_bins / 100.0, 1.0)
+
+        for channel, (rate, center) in enumerate(zip(rates, centers)):
+            total_counts = rate * seconds
+            background = total_counts / max(self.num_bins, 1) * 0.05
+            peak = (
+                total_counts
+                * 0.5
+                / (sigma * np.sqrt(2.0 * np.pi))
+                * np.exp(
+                    -0.5
+                    * ((np.arange(self.num_bins) - center) / sigma) ** 2
+                )
+            )
+            self.data[channel] = np.random.poisson(
+                background + peak
+            ).astype(np.uint32)
+
+        self._finished = True
+        return True
+
+    def getData(self):
+        # Match snAPI: return (channel-by-bin counts, bin positions).
+        return self.data, self.bins
+
+    def isFinished(self):
+        return self._finished
+
+    def stopMeasure(self):
+        self._finished = True
+
+    def clearMeasure(self):
+        self.data.fill(0)
+
+    def setSequenceMode(self, sequenceMode=None, wait4newData=True, param=0):
+        # Accepted for compatibility; sequence acquisition is not simulated.
         pass
-    
+
+
+class Fake_MH150:
+    def __init__(self):
+        self.histogram = FakeHistogram(self)
+        self.device = self
+        self.deviceConfig = {
+            "DeviceType": 0,
+            "FileDevicePath": "",
+            "ID": "1045483",
+            "Index": 0,
+            "Model": "MultiHarp 150 4P",
+            "PartNo": "930043",
+            "Version": "1.0",
+            "BaseResolution": 5.0,
+            "Resolution": 5.0,
+            "BinSteps": 24,
+            "NumChans": 4,
+            "NumMods": 2,
+            "SyncDiv": 1,
+            "SyncTrigMode": "Edge",
+            "SyncTrigLvl": -50,
+            "SyncTrigEdge": 1,
+            "SyncDiscrLvl": -50,
+            "SyncZeroXLvL": 0,
+            "SyncChannelOffset": 0,
+            "SyncChannelEnable": 1,
+            "SyncDeadTime": 800,
+            "HystCode": 0,
+            "StopCount": 4294967295,
+            "Binning": 1,
+            "Offset": 0,
+            "lengthCode": 6,
+            "NumBins": 65536,
+            "MeasControl": 0,
+            "StartEdge": 1,
+            "StopEdge": 1,
+            "TrigOutput": 0,
+            "HoldoffTime": 0,
+            "HoldTime": 0,
+            "MarkerEdges": [
+                0,
+                0,
+                0,
+                0
+            ],
+            "MarkerEna": [
+                0,
+                0,
+                0,
+                0
+            ],
+            "ModsCfg": [
+                {
+                "Index": 0,
+                "ModelCode": 1010,
+                "VersionCode": 16843029
+                },
+                {
+                "Index": 1,
+                "ModelCode": 1000,
+                "VersionCode": 17694997
+                }
+            ],
+            "ChansCfg": [
+                {
+                "Index": 0,
+                "TrigLvl": 100,
+                "TrigEdge": 1,
+                "DiscrLvl": 100,
+                "ZeroXLvl": 0,
+                "ChanOffs": 0,
+                "ChanEna": 1,
+                "DeadTime": 800
+                },
+                {
+                "Index": 1,
+                "TrigLvl": -120,
+                "TrigEdge": 1,
+                "DiscrLvl": -120,
+                "ZeroXLvl": 1,
+                "ChanOffs": 0,
+                "ChanEna": 1,
+                "DeadTime": 800
+                }
+            ],
+            "MeasMode": 0,
+            "RefSource": 0
+            }
+    def getDevice(self, *args, **kwargs):
+        return True
+
+    def initDevice(self, measMode=0, refSrc=0, *args, **kwargs):
+        self.deviceConfig["MeasMode"] = int(
+            getattr(measMode, "value", measMode)
+        )
+        self.deviceConfig["RefSource"] = int(
+            getattr(refSrc, "value", refSrc)
+        )
+        return True
+
+    def getDeviceConfig(self):
+        return True
+
     def getCountRates(self):
-        return (1e6,1000*np.random.randint(1,100), 0,1000*np.random.randint(1,100),1000*np.random.randint(1,100))
-    
-    
+        return (
+            1e6,
+            1000 * np.random.randint(1, 100),
+            0,
+            1000 * np.random.randint(1, 100),
+            1000 * np.random.randint(1, 100),
+        )
+
+
     
 class Fake_ESP300:
     def __init__(self):

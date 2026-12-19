@@ -25,7 +25,7 @@ import serial
 temp_msg('importing PySide6')
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QAbstractItemView,
-    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout, QStyle
+    QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout, QStyle, QTabWidget
 )
 from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint, QTimer
 from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
@@ -405,28 +405,26 @@ class UI_MH150(DraggableFrame):
         self.main = main_window
 
         self.setFrameShape(QFrame.StyledPanel)
-
         
 
 
         self._build()
         
     def _build(self):
-        self.layout = QVBoxLayout(self)
-        self.layout.setSpacing(5)
-        self.layout.setContentsMargins(5, 1, 5, 1)
         
-        
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
         layer0 = QHBoxLayout()
-        layer0.addWidget(QLabel('MultiHarp150'))
         
-        layer0.addStretch()
+        layer0.addWidget(QLabel('MultiHarp150'))
         
         self.btn_connect = LightIndicator("Con.")
         self.btn_connect.setLayoutDirection(Qt.RightToLeft)
         self.btn_connect.setToolTip("Connect/Disconnect")
         
         self.btn_connect.toggled.connect(self.connect_toggle)
+        
+        layer0.addStretch()
         layer0.addWidget(self.btn_connect)
         
         
@@ -457,10 +455,79 @@ class UI_MH150(DraggableFrame):
         layer2.addWidget(self.label_counts4)
         layer2.addWidget(self.label_countst)
         
-        self.layout.addLayout(layer0)
-        self.layout.addLayout(layer1)
-        self.layout.addLayout(layer2)
+
+        layer3 = QHBoxLayout()
         
+        self.btn_save_hist = QCheckBox('Save')  
+        self.btn_cont_acq_trpl = QCheckBox('Cont. Acq.')  
+
+        self.btn_measure = QPushButton('Acq. Hist.') 
+        self.btn_measure.setCheckable(True)
+        self.btn_measure.setFixedWidth(80)
+        self.btn_measure.setStyleSheet("QPushButton:checked { background-color: red }"
+                                       "QPushButton {background-color: darkGreen}")       
+        self.btn_measure.toggled.connect(self.start_trpl)
+        self.label_trpl_remaining = QLabel('Remaining: ---:-- s')  
+
+        layer3.addWidget(self.btn_measure)
+        layer3.addWidget(self.btn_save_hist)
+        layer3.addWidget(self.btn_cont_acq_trpl)
+        layer3.addStretch()
+        layer3.addWidget(self.label_trpl_remaining)
+        
+        layer4 = QHBoxLayout()
+
+        self.qle_trpl_acq_time_ms = QLineEdit()  
+        self.qle_trpl_offset_ns = QLineEdit()  
+
+        layer4.addWidget(QLabel('Acq. Time (ms)'))
+        layer4.addWidget(self.qle_trpl_acq_time_ms)
+        layer4.addStretch()
+        layer4.addWidget(QLabel('Offset (ns)'))
+        layer4.addWidget(self.qle_trpl_offset_ns)
+
+
+        rates_page = QWidget()
+        rates_page.setStyleSheet("background-color: #1E1E1E;")
+        rates_layout = QVBoxLayout(rates_page)
+        rates_layout.addLayout(layer0)
+        rates_layout.addLayout(layer1)
+        rates_layout.addLayout(layer2)
+        root_layout.addWidget(rates_page)
+
+        tabs = QTabWidget(self)
+        tabs.setStyleSheet("""
+            QTabWidget::pane {
+                background-color: #1E1E1E;
+            }
+            QTabBar::tab {
+                background-color: #454545;
+                border: 2px solid #454545;
+                color: white;
+                padding: 5px 10px;
+            }
+            QTabBar::tab:selected {
+                background-color: #1E1E1E;
+                border: 2px solid #454545;
+            }
+        """)
+
+        trpl_page = QWidget()
+        trpl_page.setStyleSheet("background-color: #1E1E1E;")
+        trpl_layout = QVBoxLayout(trpl_page)
+        trpl_layout.addLayout(layer3)
+        trpl_layout.addStretch()
+        trpl_layout.addLayout(layer4)
+        tabs.addTab(trpl_page, "TRPL")
+
+        g2_page = QWidget()
+        g2_page.setStyleSheet("background-color: #1E1E1E;")
+        g2_layout = QVBoxLayout(g2_page)
+        g2_layout.addWidget(QLabel("g2"))
+        g2_layout.addStretch()
+        tabs.addTab(g2_page, "  g2  ")
+
+        root_layout.addWidget(tabs)
 
     def connect_toggle(self, checked):
         device_manager = getattr(
@@ -488,7 +555,8 @@ class UI_MH150(DraggableFrame):
             self.btn_connect.blockSignals(False)
             return
 
-
+    def start_trpl(self):
+        return
 
     def on_continuous_toggled(self, checked):
         if checked:

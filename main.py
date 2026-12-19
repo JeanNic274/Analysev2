@@ -84,6 +84,10 @@ if __name__ == "__main__":
             background-color: #2c2c2c;
             border-color: #343434;
         }}
+        QLineEdit {{
+            border: 1px solid #454545;
+            border-radius: 3px;
+        }}
         
     """)
     
