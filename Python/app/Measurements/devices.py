@@ -8,10 +8,9 @@ import pyvisa
 import Python.app.Measurements.Fake_instruments as FAKE
 from Python.app.Measurements.detection import Handler_Andor, Handler_MH150
 from Python.app.Measurements.filters import Handler_ESP300, Handler_FilterWheel
-# from Python.app.Measurements.detection import start_apds, start_apds_trpl, start_spectro
 from Python.app.Measurements.Fake_instruments import *
 temp_msg('starting pyHegel')
-from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
+from pyHegel.pyHegel import commands as cmds
 
   
 import os

@@ -68,7 +68,7 @@ t=time.monotonic()
 
 
 from Python.app.Measurements.Fake_instruments import *
-from pyHegel.pyHegel import instruments
+# from pyHegel.pyHegel import instruments
 
 try: from amc_api_python import AMC
 except ImportError as e: print(e)
