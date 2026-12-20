@@ -188,10 +188,10 @@ class DeviceManager:
         for name in self.implemented_devices:
             self.connect_device(name)
     def disconnect_all_devices(self):
-        print("Disconnecting all devices...")
+        print("\nDisconnecting all devices...")
         for name in self.implemented_devices:
             self.disconnect_device(name)
-
+        print()
     def make_header(self) -> str:
         """
         Return a text header describing all currently connected instruments.
