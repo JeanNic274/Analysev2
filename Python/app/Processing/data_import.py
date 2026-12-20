@@ -39,8 +39,8 @@ class Data_Set_Import:
         else:
             self.name=name
             
-        if self.name.startswith('Data_'):
-            self.name=self.name#[5:]
+        # if self.name.startswith('Data_'):
+        #     self.name=self.name#[5:]
             
         if self.name.startswith('300gr-325nm_0-1pourcent_x74_10sx1_'):
             self.name=self.name[34:]
