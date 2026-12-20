@@ -56,7 +56,7 @@ class Handler_MH150:
     def acqHistogram(self, acqTime = 60000):
         if getattr(self.device,"deviceConfig").get('MeasMode') != 1:
             self.initDevice(MeasMode.T3)
-        self.device.histogram.measure(acqTime=acqTime, waitFinished=True)
+        self.device.histogram.measure(acqTime=acqTime)
 
     def close(self):
         parent = getattr(self.device, "parent", None)
