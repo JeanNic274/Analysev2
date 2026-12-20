@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QTreeWidget, QTreeWidgetItem, QSizePolicy, QFileSystemModel, QFrame, QMessageBox, QCheckBox, QTableWidgetItem, QTableWidget, QAbstractScrollArea, QHeaderView, QScrollArea, QTextEdit, QButtonGroup, QApplication, QSpinBox, QMenu, QGridLayout, QStyle, QTabWidget
 )
 from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, QMimeData, QPoint, QTimer
-from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap
+from PySide6.QtGui import QBrush, QPalette, QColor, QColorConstants, QIcon, QDrag, QPixmap, QIntValidator
 
 temp_msg('loading app processing funcs 0/8')
 from Python.app.Processing.data_import import Data_Set_Import
@@ -338,32 +338,41 @@ class SidebarMeasure(QScrollArea):
             }
         """)
         
-        self.container = ReorderableContainer()
-        self.container.setObjectName("sidebarMeasureContainer")
-        self.container.setStyleSheet("#sidebarMeasureContainer > QFrame { border: 2px solid #4d4d4d; border-radius: 4px; }")
-        self.layout = QVBoxLayout()
+        self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(4, 4, 4, 4)
-        self.layout.setAlignment(Qt.AlignTop)
-        
+
         self.top_layout = QHBoxLayout()
-        
+
         self.btn_dock_toggle = QPushButton()
         icon = QIcon()
-        icon.addFile(str(Path("data","assets","window-dock-undock.svg")))
+        icon.addFile(str(Path("data", "assets", "window-dock-undock.svg")))
         self.btn_dock_toggle.setIcon(icon)
         self.btn_dock_toggle.setFixedWidth(25)
-        self.btn_dock_toggle.clicked.connect(self.main.dock_sidebar._toggle_dock)
-        
+        self.btn_dock_toggle.clicked.connect(
+            self.main.dock_sidebar._toggle_dock
+        )
+
         self.top_layout.addWidget(self.btn_dock_toggle)
         self.top_layout.addStretch()
-        
+
         btn_view_sidebar = QPushButton("File Browser")
         btn_view_sidebar.clicked.connect(self.main.swap_sidebars)
         self.top_layout.addWidget(btn_view_sidebar)
-        
+
         self.layout.addLayout(self.top_layout)
-        
-        self.container.layout_.addLayout(self.layout)
+
+        # Only the device container scrolls.
+        self.container = ReorderableContainer()
+        self.container.setObjectName("sidebarMeasureContainer")
+        self.container.setStyleSheet(
+            "#sidebarMeasureContainer > QFrame { "
+            "border: 2px solid #4d4d4d; border-radius: 4px; }"
+        )
+
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setWidget(self.container)
+        self.layout.addWidget(self.scroll_area, 1)
         
         self.UI_MH150 = UI_MH150(self.main,"MH150")
         self.add_device_ui(self.UI_MH150)
@@ -389,8 +398,6 @@ class SidebarMeasure(QScrollArea):
         self.UI_AndorSpectro = UI_AndorSpectro(self.main,'Andor Spectro')#check self.main
         self.add_device_ui(self.UI_AndorSpectro)
         
-        self.layout.addStretch()
-        self.setWidget(self.container)
         self.container.restore_order()
         
     def add_device_ui(self,dev_ui):
