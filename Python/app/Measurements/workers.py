@@ -55,7 +55,6 @@ class MeasureWorker(QObject):
     def __init__(self, meas_fn):
         super().__init__()
         self.meas_fn = meas_fn
-        self.kwargs = {}
 
     def run(self):
         try:
