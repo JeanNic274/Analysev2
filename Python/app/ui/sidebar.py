@@ -704,30 +704,59 @@ class UI_AndorCamera(DraggableFrame):
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
         
+        layer1 = QHBoxLayout()
+        
         self.btn_measure = QPushButton('Acquire') 
         self.btn_measure.setCheckable(True)
         self.btn_measure.setStyleSheet("QPushButton:checked { background-color: red }"
                                        "QPushButton {background-color: darkGreen}")       
         self.btn_measure.toggled.connect(self.start_measure)
         
-        layer1 = QHBoxLayout()
+        self.btn_cont_acq = QCheckBox()
+        self.btn_cont_acq.setText('Cont. acq.')
+        self.btn_cont_acq.setLayoutDirection(Qt.RightToLeft)
+        
         
         self.btn_save = QCheckBox()
         self.btn_save.setText('save')
         self.btn_save.setLayoutDirection(Qt.RightToLeft)
         
+        self.btn_save_bg = QCheckBox()
+        self.btn_save_bg.setText('save bg')
+        self.btn_save_bg.setLayoutDirection(Qt.RightToLeft)
+        
         self.acc = NoScrollSpinBox()
+        self.acc.setValue(1)
         self.acc.setToolTip('Number of accumulations')
         self.acc.setMaximumWidth(40)
+        
+        self.lle_t_int_ms = LabeledLineEdit('Int Time (ms)')
+        validator = QIntValidator(0, 1e6)
+        self.lle_t_int_ms.line_edit.setValidator(validator)
+        self.lle_t_int_ms.line_edit.setText("500")
+        self.lle_t_int_ms.setFixedWidth(68)
         
         
         self.btn_read_cont = QPushButton('Read. Cont.')
         
         
-        layer1.addWidget(self.btn_measure)
-        layer1.addStretch()
-        layer1.addWidget(self.btn_save)
         
+        layer1.addWidget(self.btn_measure)
+        layer1.addWidget(self.btn_cont_acq)
+        
+        layer1.addStretch()
+        wrapper_save_btns = QVBoxLayout()
+        wrapper_save_btns.setSpacing(0)
+        wrapper_save_btns.addWidget(self.btn_save)
+        wrapper_save_btns.addWidget(self.btn_save_bg)
+        layer1.addLayout(wrapper_save_btns)
+        
+        layer1.addStretch()
+        wrapper_save_btns = QVBoxLayout()
+        wrapper_save_btns.setSpacing(0)
+        wrapper_save_btns.addWidget(self.btn_save)
+        wrapper_save_btns.addWidget(self.btn_save_bg)
+        layer1.addWidget(self.lle_t_int_ms)
         layer1.addWidget(QLabel('Acc.'))
         layer1.addWidget(self.acc)
         
@@ -779,7 +808,6 @@ class UI_AndorCamera(DraggableFrame):
             "device_manager",
             None,
         )
-        
         device = device_manager.devices.get("Andor Spectro")
         
         
@@ -801,6 +829,9 @@ class UI_AndorCamera(DraggableFrame):
         
         if self.btn_save.isChecked():
             self.file_path = create_file_header(devices = [], meas_type = "Spectrum", sess_nb=self.main.session_number, meas_nb = self.main.meas_nb())
+            
+            with open(self.file_path,'a',encoding="utf-8") as file:
+                file.write(device_manager.make_header())
         else:
             self.file_path = None
         
@@ -812,9 +843,21 @@ class UI_AndorCamera(DraggableFrame):
             self.main.graph_spectrometer.raise_()
             
         
-        meas_fn = device.read_spectrum
+        device.camera.conf(
+            **{
+                "read_mode": "full_vertical_binning",
+                "exposure_time": int(self.lle_t_int_ms.line_edit.text())/1000.0,
+                "acq_mode": "accumulate" if self.acc.value() > 1 else "single_scan",
+                "acc_N": self.acc.value()
+            }
+            )
         
-            
+        if self.btn_save_bg.isChecked():
+            meas_fn = device.acquire_background
+        else:
+            meas_fn = device.read_spectrum
+        
+    
         self._thread = QThread()
         self._thread.setObjectName("Andor iDus Camera Measure Worker")
         self._worker = MeasureWorker(meas_fn)
@@ -849,6 +892,7 @@ class UI_AndorCamera(DraggableFrame):
                 fmts = len(val) * ["%.4f"]
                 
             with open(self.file_path, 'a') as f:
+                f.write('\n')
                 np.savetxt(
                         f,
                         np.column_stack(val),
@@ -857,6 +901,19 @@ class UI_AndorCamera(DraggableFrame):
                         comments="#",          
                         fmt=fmts,   
                     )
+            try:
+                dataset = Data_Set_Import(self.file_path)
+                
+            
+                self.main.selected_files[self.main.plot_area_index].append(self.file_path)
+                self.main.datasets[self.file_path] = dataset
+                self.main.plot_area.manager.add(dataset)
+                self.main.plot_area.add(self.file_path, dataset)
+    
+            except Exception as e:
+                print(f'Error importing dataset: {self.file_path}.\n{e}')
+                return
+                
             self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Spectrum acquired and saved.")
 
     def _on_measure_finished(self):
