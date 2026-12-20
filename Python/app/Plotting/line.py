@@ -11,15 +11,19 @@ def temp_msg(msg):
 
 
 temp_msg('importing PySide6')
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy, QInputDialog, QComboBox
-from PySide6.QtCore import QSize, QTimer
+from PySide6.QtWidgets import (
+    QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSizePolicy,
+    QInputDialog, QComboBox, QScrollArea, QCheckBox, QLabel,
+)
+from PySide6.QtCore import QSize, QTimer, Qt
+from PySide6.QtGui import QFont
 
 temp_msg('importing matplotlib')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
-from matplotlib import ticker
+from matplotlib import ticker, colors as mpl_colors
 
 temp_msg('importing Plotting.utils')
 from Python.app.Plotting.utils import *
@@ -160,7 +164,26 @@ class BasePlot(QWidget):
             button_layout.addWidget(btn_clear)
 
 
+        self.legend_scroll = QScrollArea()
+        self.legend_scroll.setWidgetResizable(True)
+        self.legend_scroll.setFixedWidth(100)
+        self.legend_scroll.setFixedHeight(200)
+        self.legend_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarAlwaysOff
+        )
+        self.legend_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarAlwaysOff
+        )
+
+        self.legend_contents = QWidget()
+        self.legend_layout = QVBoxLayout(self.legend_contents)
+        self.legend_layout.setContentsMargins(4, 4, 4, 4)
+        self.legend_layout.setSpacing(2)
+        self.legend_layout.addStretch()
+
+        self.legend_scroll.setWidget(self.legend_contents)
         button_layout.addStretch()
+        button_layout.addWidget(self.legend_scroll)
 
         # -----------------
         # Middle: matplotlib
@@ -181,8 +204,12 @@ class BasePlot(QWidget):
         #--------------------------------------------------------#
         
         graph_layout.addWidget(self.toolbar)
-        graph_layout.addWidget(self.canvas)
 
+        plot_row = QHBoxLayout()
+        plot_row.setContentsMargins(0, 0, 0, 0)
+        plot_row.addWidget(self.canvas, 1)
+        graph_layout.addLayout(plot_row)
+        
         main_layout.addLayout(button_layout)
         main_layout.addLayout(graph_layout, 1)
             
@@ -205,6 +232,7 @@ class BasePlot(QWidget):
         else:
             right_margin = 0
         self.layout().setContentsMargins(int(0.3*right_margin), 0, right_margin, 0)
+        self.layout().setContentsMargins(0, 0, right_margin, 0)
         usable_w = w - right_margin
         h = int(usable_w * self.aspect_ratio)
         if h > 0 and self.height() != h:
@@ -331,14 +359,6 @@ class BasePlot(QWidget):
         self.xaxis = xaxis
         self.refresh_curves() 
         
-    def legend_toggle(self):
-        if self.toggles['legend']:
-            self.toggles['legend']=0
-            self.ax.get_legend().remove()
-        else:
-            self.toggles['legend']=1
-            self.ax.legend()
-        self._refresh() 
         
     def _open_fit_params(self):
         dialog = FitManager(self)
@@ -393,28 +413,33 @@ class BasePlot(QWidget):
             self.save_params['save_name'] = filename
         save_path = Path.joinpath(self.main.save_folder,Path(self.save_params['save_name']+self.save_params['extension']))
         prevent_overwrite_file(save_path)
-        save_figure_export(
-            self.fig,
-            save_path,
-            self.save_params['transp'],
-            **self.EXPORT_STYLE
-        )
+        export_legend = None
+        if self.toggles.get("legend", False) and self.lines:
+            export_legend = self.ax.legend()
+
+        try:
+            save_figure_export(
+                self.fig,
+                save_path,
+                self.save_params["transp"],
+                **self.EXPORT_STYLE
+            )
+        finally:
+            if export_legend is not None:
+                export_legend.remove()
 
     def _refresh(self, timings={}):
         start = perf_counter()
+        existing_legend = self.ax.get_legend()
+        if existing_legend is not None:
+            existing_legend.remove()
 
-        if self.lines and self.toggles["legend"]:
-            legend = self.ax.get_legend()
-            if legend is not None:
-                legend.remove()
+        if self.toggles.get("legend", True) and self.lines:
             self.ax.legend()
-        elif not self.lines:
-            legend = self.ax.get_legend()
-            if legend is not None:
-                legend.remove()
 
+        self._refresh_legend()
         timings["legend"] = perf_counter() - start
-
+        
         start = perf_counter()
         self.ax.relim()
         timings["relim"] = perf_counter() - start
@@ -571,7 +596,81 @@ class BasePlot(QWidget):
         if key not in self.used_colors:
             self.used_colors[key] = self.available_colors.pop(0)
         return self.used_colors[key]
+    
+    def _set_curve_visible(self, filepath, visible):
+        line = self.lines.get(filepath)
+        if line is not None:
+            line.set_visible(visible)
 
+        for fit_line in self.lines_fit.get(filepath, []):
+            fit_line.set_visible(visible)
+
+        self.canvas.draw_idle()
+
+    def _refresh_legend(self):
+        if not hasattr(self, "legend_layout"):
+            return
+
+        while self.legend_layout.count() > 1:
+            item = self.legend_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+
+        for filepath, line in self.lines.items():
+            fit_lines = self.lines_fit.get(filepath, [])
+            artist = fit_lines[0] if fit_lines else line
+            label = Path(filepath).stem[5:]
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(5)
+
+            swatch = QLabel()
+            color = mpl_colors.to_hex(artist.get_color())
+            swatch.setFixedSize(9, 9)
+            swatch.setStyleSheet(f"background-color: {color};")
+            row_layout.addWidget(swatch)
+
+            checkbox = QCheckBox(label)
+            checkbox.setStyleSheet("""
+                                    QCheckBox { 
+                                    font-size: 13px;
+                                    }
+                                   
+                                    QCheckBox::indicator {
+                                    width: 0px;
+                                    height: 0px;
+                                    border: 0px solid #222222;
+                                    border-radius: 0px;
+                                    }
+                                    
+                                    QCheckBox::indicator:checked {
+                                        image: none;
+                                    }
+                                    QCheckBox:checked {
+                                    color: gray;
+                                    }
+                                    """)
+            checkbox.setChecked(not line.get_visible())
+            checkbox.setToolTip(str(filepath))
+            
+            checkbox.toggled.connect(
+                lambda visible, key=filepath: self._set_curve_visible(
+                    key, not visible
+                )
+            )
+            row_layout.addWidget(checkbox, 1)
+
+            self.legend_layout.insertWidget(
+                self.legend_layout.count() - 1, row
+            )
+
+    def legend_toggle(self):
+        self.toggles["legend"] = not self.toggles.get("legend", True)
+        self._refresh()
+        
     def refresh_labels(self):
         for key, line in self.lines.items():
             lines_fit = self.lines_fit.get(key)
@@ -581,6 +680,7 @@ class BasePlot(QWidget):
             dataset = self.datasets.get(key)
             if dataset is not None:
                 line.set_label(fetch_label(dataset, toggles=self.labels))
+        self._refresh()
         
     def refresh_curves(self):
         for filepath in self.datasets.copy():
@@ -602,7 +702,7 @@ class BasePlot(QWidget):
 
 
 class SpectrumPlot(BasePlot):
-    def __init__(self, main_window, buttons = ['save','normalize', 'ev_swap', 'set_title', 'set_xlim', 'set_ylim', 'axvline', 'axhline', 'set y axis', 'set y_offset','fit', 'legend'], yaxis = 'count_cor', labels = {'number': 1,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}, xlim = None):
+    def __init__(self, main_window, buttons = ['save','normalize', 'ev_swap', 'set_title', 'set_xlim', 'set_ylim', 'axvline', 'axhline', 'set y axis', 'set y_offset','fit', 'legend'], yaxis = 'count_cor', labels = {'number': 0,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}, xlim = None):
         self.buttons = buttons
         self.xaxis = 'nm'
         self.yaxis = yaxis
@@ -741,7 +841,7 @@ class TRPLPlot(BasePlot):
 
 
         self.fit_params = {'model':'Exponential', 'P_init':False,'Single':False, 'p0s':[[0.0,10.0,1.0,1.0]],'fit_results':{},'Print':True}
-        self.labels = {'number': 1,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}
+        self.labels = {'number': 0,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}
         self.toggles = {'normalize':0,'annotations':[],'yoffset':0,'legend':1,'xoffsets':{}}
         
     def gen_axis(self):
@@ -761,7 +861,7 @@ class FocusPlot(BasePlot):
 
 
         self.fit_params = {'model':'Cauchy', 'P_init':False,'Single':False, 'p0s':[[0.0,10.0,1.0,1.0,1.0]],'fit_results':{},'Print':True}
-        self.labels = {'number': 1,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}
+        self.labels = {'number': 0,'name': 1,'power': 0,'pos': 0,'posf': 0,'filter': 0,}
         self.toggles = {'normalize':0,'annotations':[],'yoffset':0,'legend':1,'xoffsets':{}}
         
     def gen_axis(self):

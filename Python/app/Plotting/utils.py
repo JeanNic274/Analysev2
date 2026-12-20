@@ -147,6 +147,8 @@ def evnm_swap(lines):
             
 def fetch_label(data,labels='',toggles={}):
     labels=data.text+labels
+    if toggles == {}:
+        return data.text[:-2]
     _check_if=0
     for (k,v) in toggles.items():
         if v:
