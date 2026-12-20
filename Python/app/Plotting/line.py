@@ -533,12 +533,23 @@ class BasePlot(QWidget):
                 color='k',
             )
         else:
-            line, = self.ax.plot(
-                dataset.data[self.xaxis] + x_off,
-                dataset.data[self.yaxis] / norm_factor + y_off,
-                color=color,
-                label=label,
-            )
+            try:
+                line, = self.ax.plot(
+                    dataset.data[self.xaxis] + x_off,
+                    dataset.data[self.yaxis] / norm_factor + y_off,
+                    color=color,
+                    label=label,
+                )
+            except Exception as e:
+                print(f'Error plotting.\n{e}')
+                last_axis = dataset.data.dtype.names[-1]
+                print(f'Trying with {last_axis} as y axis')
+                line, = self.ax.plot(
+                    dataset.data[self.xaxis] + x_off,
+                    dataset.data[last_axis] / norm_factor + y_off,
+                    color=color,
+                    label=label,
+                )
 
         self.lines[filepath] = line
         timings["matplotlib_plot"] = perf_counter() - start
