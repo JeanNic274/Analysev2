@@ -844,7 +844,7 @@ class FakeReadval:
         shutter_closed = not bool(self.camera.shutter.get())
 
         if shutter_closed:
-            counts = 2.0 + 0.5 * np.random.rand(self.pixels)
+            counts = 10 + 10 * np.random.rand(self.pixels)
         else:
             counts = (
                 500.0 * exposure * acc_n

@@ -82,6 +82,7 @@ class Handler_Andor:
         self._cold = False
         self._cold_recheck_s = 30
 
+        
         if isinstance(device, tuple):
             if len(device) != 2:
                 raise ValueError("Expected (spectro, camera).")
@@ -130,8 +131,8 @@ class Handler_Andor:
     def configure(
         self,
         wl=None,
-        grating=2,
-        exposure_s=None,
+        grating=None,
+        exposure_ms=None,
         acq_mode=None,
         nb_acq=None,
         cosmic_filter=True,
@@ -145,8 +146,8 @@ class Handler_Andor:
             if wl is not None:
                 self._set(self.spectro.wavelength_nm, float(wl))
 
-        if exposure_s is not None:
-            self.t_int_ms = float(exposure_s) * 1000.0
+        if exposure_ms is not None:
+            self.t_int_ms = float(exposure_ms)
 
         if self.camera is not None:
             if acq_mode is None:
@@ -168,9 +169,6 @@ class Handler_Andor:
 
         return self.get_settings()
 
-    set_spectro = configure
-    set_spectrum = configure
-    apply_settings = configure
 
     def get_settings(self):
         settings = {
@@ -283,95 +281,64 @@ class Handler_Andor:
 
     wait_spectro_cool = wait_for_cooler
 
-    def acquire_background(self, filename=None):
+    def acquire_background(self):
         if self.camera is None:
             raise ConnectionError("No iDus camera is connected.")
-
-        self.wait_for_cooler()
 
         if not hasattr(self.camera, "shutter"):
             raise ConnectionError("Camera has no shutter control.")
 
         self._set(self.camera.shutter, False)
+        self.background_curve = None
         time.sleep(1)
 
         try:
             readval = getattr(self.camera, "readval", None)
-            result = cmds.get(readval, **kwargs)
-
+            result = cmds.get(readval)
             wavelengths = np.asarray(result[0], dtype=float)
             counts = np.asarray(result[1], dtype=float)
-
-            self.background_curve = (wavelengths, counts)
-            return wavelengths, counts
+            pixel_numbers = np.arange(counts.size)
+            self.background_curve = counts
+            return (
+                pixel_numbers,
+                wavelengths,
+                counts,
+            )
         finally:
             self._set(self.camera.shutter, True)
             time.sleep(1)
 
-    take_background = acquire_background
-    take_spectrum_bg = acquire_background
-
-    def read_spectrum(self, bkg_rem=None, filename=None):
+    def read_spectrum(self):
         if self.camera is None:
             raise ConnectionError("No iDus camera is connected.")
-
-        # self.wait_for_cooler()
-
-        kwargs = {}
-        if filename:
-            kwargs["filename"] = filename
-        if bkg_rem is not None:
-            kwargs["bkg_rem"] = np.asarray(bkg_rem, dtype=float)
 
         readval = getattr(self.camera, "readval", None)
 
         result = cmds.get(readval)
         wavelengths = np.asarray(result[0], dtype=float)
         counts = np.asarray(result[1], dtype=float)
+        pixel_numbers = np.arange(counts.size)
 
-        if bkg_rem is None:
-            bg_counts = np.zeros(len(counts), dtype=float)
+        if self.background_curve is None:
+            return (
+                pixel_numbers,
+                wavelengths,
+                counts,
+            )
         else:
-            bg_counts = np.asarray(bkg_rem, dtype=float)
+            bg_counts = np.asarray(self.background_curve, dtype=float)
             if bg_counts.size != counts.size:
                 bg_counts = np.resize(bg_counts, counts.size)
 
-        pixel_numbers = np.arange(counts.size)
-        corrected_counts = counts - bg_counts
+            corrected_counts = counts - bg_counts
 
-        return (
-            pixel_numbers,
-            wavelengths,
-            counts,
-            bg_counts,
-            corrected_counts,
-        )
-
-    def take_spectrum(
-        self,
-        bg=True,
-        vbg=None,
-        filename=None,
-    ):
-
-        if bg and vbg is None:
-            if self.background_curve is None:
-                print("Taking background...")
-                _, vbg = self.acquire_background()
-            else:
-                vbg = self.background_curve
-
-        if bg and vbg is not None:
-            _, wavelengths, counts, _, _ = self.read_spectrum(
-                bkg_rem=vbg[1] if isinstance(vbg, tuple) else vbg,
-                filename=filename,
+            return (
+                pixel_numbers,
+                wavelengths,
+                counts,
+                bg_counts,
+                corrected_counts,
             )
-        else:
-            _, wavelengths, counts, _, _ = self.read_spectrum(
-                filename=filename,
-            )
-
-        return (wavelengths, counts)
 
     def get_wavelength_window(self):
         if self.spectro is None:
