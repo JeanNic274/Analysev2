@@ -142,7 +142,7 @@ class BasePlot(QWidget):
             self.canvas.mpl_connect("button_press_event",self._on_plot_double_click)
             self.toolbar = NavigationToolbar(self.canvas, self)
             self.ax = self.figure.add_subplot(111)
-            # self.ax.margins(0,0.01)
+            self.ax.margins(0,0.01)
     
             self.gen_axis() 
         
@@ -329,8 +329,6 @@ class BasePlot(QWidget):
         if xdatas is not None:
             for line,xdata in zip(self.lines,xdatas):
                 line.set_xdata(xdata)
-            
-            
         self._refresh()
         
     def gen_axis(self):
@@ -340,7 +338,6 @@ class BasePlot(QWidget):
         self.ax.set_ylim(0,10)
         self.ax.xaxis.set_major_locator(ticker.MultipleLocator(10))
         self.ax.xaxis.set_minor_locator(ticker.MultipleLocator(5))
-        self.ax.margins(0)
         for idx in range(self.n_lines):
             line, = self.ax.plot([],[],color=self.color[idx])
             self.lines.append(line)
@@ -432,7 +429,7 @@ class BaseMap(QWidget):
             self.canvas.mpl_connect("button_press_event",self._on_plot_double_click)
             self.toolbar = NavigationToolbar(self.canvas, self)
             self.ax = self.figure.add_subplot(111)
-            self.ax.margins(0,0.01)
+            self.ax.margins(0.01,0.01)
     
         
             self.figure.set_layout_engine('tight')
