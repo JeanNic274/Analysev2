@@ -45,7 +45,7 @@ from Python.app.ui.DialogWindow import MovePanel
 temp_msg('loading app processing funcs 6/8')
 from Python.app.Measurements.devices import Scanner
 temp_msg('loading app processing funcs 7/8')
-from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker, VisaWorker
+from Python.app.Measurements.workers import CommWorker, MeasureWorker, ContinuousReadWorker, ScanWorker, SetParamWorker, VisaWorker, CameraTemperatureWorker
 
 from pyHegel.pyHegel import commands as cmds # pyright: ignore[reportMissingImports]
 
@@ -674,14 +674,13 @@ class UI_AndorCamera(DraggableFrame):
     def __init__(self,main_window,key):
         super().__init__(key=key)
         self.main = main_window
-        # self.setFrameShape(QFrame.Box)       # or StyledPanel, Panel, etc.
-        # self.setFrameShadow(QFrame.Raised)
         self.setFrameShape(QFrame.StyledPanel)
         
         self._thread = None
         self._worker = None
         self.file_path = None
-        
+        self._worker_temp = None
+        self._thread_temp = None
         self.val = None
         self._build()
         
@@ -704,13 +703,26 @@ class UI_AndorCamera(DraggableFrame):
         self.btn_connect.toggled.connect(self.connect_toggle)
         layer0.addWidget(self.btn_connect)
         
-        layer1 = QHBoxLayout()
         
         self.btn_measure = QPushButton('Acquire') 
         self.btn_measure.setCheckable(True)
         self.btn_measure.setStyleSheet("QPushButton:checked { background-color: red }"
                                        "QPushButton {background-color: darkGreen}")       
         self.btn_measure.toggled.connect(self.start_measure)
+        
+        self.lle_tgt_temp = LabeledLineEdit('Tgt temp (\u00b0C)')
+        self.lle_tgt_temp.line_edit.setFixedWidth(65)
+        self.lle_tgt_temp.line_edit.setText("-80")
+        validator = QIntValidator(-100, 20)
+        self.lle_tgt_temp.line_edit.setValidator(validator)
+        self.lle_tgt_temp.line_edit.editingFinished.connect(self.change_target_temperature)
+        
+        
+        self.lle_cur_temp = LabeledLineEdit('Temp (\u00b0C)')
+        self.lle_cur_temp.line_edit.setEnabled(False)
+        self.lle_cur_temp.line_edit.setFixedWidth(60)
+        
+        
         
         self.btn_cont_acq = QCheckBox()
         self.btn_cont_acq.setText('Cont. acq.')
@@ -739,29 +751,35 @@ class UI_AndorCamera(DraggableFrame):
         
         self.btn_read_cont = QPushButton('Read. Cont.')
         
+        layer1 = QHBoxLayout()
+        layer2 = QHBoxLayout()
         
         
         layer1.addWidget(self.btn_measure)
-        layer1.addWidget(self.btn_cont_acq)
-        
         layer1.addStretch()
+        layer1.addWidget(self.lle_cur_temp)
+        layer1.addWidget(self.lle_tgt_temp)
+        
+        
+        
+        layer2.addWidget(self.btn_cont_acq)
+        
+        layer2.addStretch()
+        layer2.addWidget(self.btn_save)
+        layer2.addWidget(self.btn_save_bg)
+        
+        layer2.addStretch()
         wrapper_save_btns = QVBoxLayout()
         wrapper_save_btns.setSpacing(0)
         wrapper_save_btns.addWidget(self.btn_save)
         wrapper_save_btns.addWidget(self.btn_save_bg)
-        layer1.addLayout(wrapper_save_btns)
-        
-        layer1.addStretch()
-        wrapper_save_btns = QVBoxLayout()
-        wrapper_save_btns.setSpacing(0)
-        wrapper_save_btns.addWidget(self.btn_save)
-        wrapper_save_btns.addWidget(self.btn_save_bg)
-        layer1.addWidget(self.lle_t_int_ms)
-        layer1.addWidget(QLabel('Acc.'))
-        layer1.addWidget(self.acc)
+        layer2.addWidget(self.lle_t_int_ms)
+        layer2.addWidget(QLabel('Acc.'))
+        layer2.addWidget(self.acc)
         
         self.layout.addLayout(layer0)
         self.layout.addLayout(layer1)
+        self.layout.addLayout(layer2)
 
 
     def connect_toggle(self, checked):
@@ -947,6 +965,87 @@ class UI_AndorCamera(DraggableFrame):
     def _stop_continuous_read(self):
         pass
 
+    def change_target_temperature(self,temperature = None):
+        if temperature is None:
+            temperature = int(self.lle_tgt_temp.line_edit.text())
+
+        device_manager = getattr(self.main, "device_manager", None)
+        device = (
+            device_manager.devices.get("Andor Spectro")
+            if device_manager is not None
+            else None
+        )
+        if device is None or device.camera is None:
+            QMessageBox.critical(self, "Andor iDus Error", "Camera not found")    
+            return
+        try:
+            setpoint = device.camera.temperature_setpoint
+            setter = getattr(setpoint, "set", None)
+            if callable(setter):
+                setter(temperature)
+            else:
+                cmds.set(setpoint, temperature)
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                "Andor iDus Error",
+                f"Could not set camera temperature: {exc}",
+            )
+        
+    def _start_temp_monitoring(self):
+        if self._thread_temp is not None:
+            return
+
+        device_manager = getattr(self.main, "device_manager", None)
+        device = (
+            device_manager.devices.get("Andor Spectro")
+            if device_manager is not None
+            else None
+        )
+        if device is None or device.camera is None:
+            return
+
+        self._thread_temp = QThread(self)
+        self._thread_temp.setObjectName("Andor Camera Temperature Worker")
+
+        self._worker_temp = CameraTemperatureWorker(device, interval_ms=15000)
+        self._worker_temp.moveToThread(self._thread_temp)
+
+        self._thread_temp.started.connect(self._worker_temp.start)
+        self._worker_temp.temperature.connect(self._on_temp_reading)
+        self._worker_temp.error.connect(self._on_temp_error)
+
+        self._worker_temp.finished.connect(
+            self._thread_temp.quit,
+            Qt.ConnectionType.DirectConnection,
+        ) # QTimer weirdness was prevent thread shut down
+        self._worker_temp.finished.connect(self._worker_temp.deleteLater)
+        self._thread_temp.finished.connect(self._thread_temp.deleteLater)
+        self._thread_temp.finished.connect(self._clear_temp_refs)
+
+        self._thread_temp.start()
+
+    def _request_stop_temp_monitoring(self):
+        worker = self._worker_temp
+        if worker is not None:
+            worker.stop_requested.emit()
+
+    def _on_temp_reading(self, value):
+        self.lle_cur_temp.line_edit.setText(f"{value:g}")
+
+    def _on_temp_error(self, message):
+        self.main.statusBar().showMessage(f"Camera temperature read failed: {message}")
+
+    def _clear_temp_refs(self):
+        self._thread_temp = None
+        self._worker_temp = None
+
+    def _auto_temperature_fetch_toggle(self):
+        if self._thread_temp is None:
+            self._start_temp_monitoring()
+        else:
+            self._request_stop_temp_monitoring()
+
     def refresh_initial_values(self):
         device_manager = getattr(
             self.main,
@@ -958,6 +1057,7 @@ class UI_AndorCamera(DraggableFrame):
             self.btn_connect.blockSignals(True)
             self.btn_connect.setChecked(True)
             self.btn_connect.blockSignals(False)
+            self._start_temp_monitoring()
 
 
 

@@ -245,6 +245,7 @@ class MainWindow(QMainWindow):
         workers = [
             getattr(measure.UI_MH150, "_cont_worker", None),
             getattr(measure.UI_AndorCamera, "_worker", None),
+            getattr(measure.UI_AndorCamera, "_worker_temp", None),
             getattr(measure.UI_AndorSpectro, "_worker", None),
             getattr(measure.UI_Scan, "_scan_worker", None),
             getattr(measure.UI_FilterWheel, "_esp300_worker", None),
@@ -254,21 +255,24 @@ class MainWindow(QMainWindow):
         workers.extend(getattr(nano, "_cont_worker", {}).values())
         workers.extend(getattr(nano, "_param_worker", {}).values())
 
-        # Continuous readers and scans provide cooperative stop methods.
+        
         for worker in workers:
             if worker is None:
                 continue
-            stop = getattr(worker, "stop", None)
+
             request_stop = getattr(worker, "request_stop", None)
-            if callable(stop):
-                stop()
-            elif callable(request_stop):
+            stop = getattr(worker, "stop", None)
+
+            if callable(request_stop):
                 request_stop()
+            elif callable(stop):
+                stop()
 
         threads = [
             getattr(self, "_scipy_thread", None),
             getattr(measure.UI_MH150, "_cont_thread", None),
             getattr(measure.UI_AndorCamera, "_thread", None),
+            getattr(measure.UI_AndorCamera, "_thread_temp", None),
             getattr(measure.UI_AndorSpectro, "_thread", None),
             getattr(measure.UI_Scan, "_scan_thread", None),
             getattr(measure.UI_FilterWheel, "_esp300_thread", None),
@@ -283,15 +287,6 @@ class MainWindow(QMainWindow):
 
         all_stopped = True
 
-        for thread in unique_threads:
-            try:
-                name = thread.objectName() or f"unnamed thread ({thread})"
-                if thread.isRunning():
-                    print(f"Requesting thread shutdown: {name}")
-                    thread.quit()
-            except RuntimeError:
-                # The QThread's C++ object was already deleted
-                continue
 
         for thread in unique_threads:
             try:

@@ -6,7 +6,7 @@ def temp_msg(msg):
     sys.stdout.write(f'\r\033[K{msg}')
     sys.stdout.flush()
     
-from PySide6.QtCore import QThread, QObject, Signal
+from PySide6.QtCore import Qt, QDir, QSortFilterProxyModel, QSettings, QThread, QObject, Signal, Slot, QMimeData, QPoint, QTimer
 import numpy as np
 
 from Python.app.Processing.io import create_file_header
@@ -360,3 +360,49 @@ class SciPyLoader(QObject):
             self.failed.emit(str(exc))
         finally:
             self.finished.emit()
+
+
+
+class CameraTemperatureWorker(QObject):
+    temperature = Signal(float)
+    error = Signal(str)
+    finished = Signal()
+    stop_requested = Signal()
+
+    def __init__(self, device, interval_ms=15000):
+        super().__init__()
+        self.device = device
+        self.interval_ms = interval_ms
+        self.timer = None
+        self.stop_requested.connect(self.stop)
+
+    @Slot()
+    def start(self):
+        self.timer = QTimer(self)
+        self.timer.setInterval(self.interval_ms)
+        self.timer.timeout.connect(self.read_temperature)
+        self.read_temperature()  
+        self.timer.start()
+
+    @Slot()
+    def read_temperature(self):
+        try:
+            value = cmds.get(self.device.camera.temperature)
+            self.temperature.emit(float(value))
+        except Exception as exc:
+            self.error.emit(str(exc))
+
+    def request_stop(self):
+        self.stop_requested.emit()
+
+    @Slot()
+    def stop(self):
+        if self.timer is not None:
+            if self.timer.isActive():
+                self.timer.stop()
+        self.finished.emit()
+
+
+
+
+

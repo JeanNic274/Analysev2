@@ -938,6 +938,12 @@ class Fake_camera:
         self.shutter = FakeParameter("shutter", initial=True)
         self.cooler_en = FakeParameter("cooler_en", initial=True)
         self.temperature = FakeParameter("temperature", initial=-80.0)
+        self.temperature_setpoint = FakeParameter(
+            "temperature_setpoint",
+            initial=-80,
+            validator=int,
+            on_set=lambda value: self.temperature.set(value),
+        )
         self.temperature_last_status = FakeParameter(
             "temperature_last_status",
             initial="STABILIZED",
