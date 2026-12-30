@@ -617,9 +617,10 @@ class BaseMap(QWidget):
         
 
 class SpectrometerGraph(QWidget):
-    def __init__(self,main_window):
+    def __init__(self,main_window,parent = None):
         super().__init__()
         self.main = main_window
+        self.parent = parent
         self.setWindowTitle('Spectrometer')
         
         settings_obj = self.main.settings.value("SpectrometerGraph/windowGeometry",None)
@@ -652,8 +653,13 @@ class SpectrometerGraph(QWidget):
     def closeEvent(self, event):
         self.main.settings.setValue("SpectrometerGraph/windowGeometry", self.saveGeometry())
         self.main.graph_spectrometer = None
+        if getattr(self,"parent") is not None:
+            try:
+                self.parent._graph_closed()
+            except Exception as e:
+                pass
         event.accept()
-         
+
 class RateGraph(QWidget):
     def __init__(self,main_window,parent,title="Rate Graph",ylabel="Counts",channels=(3, 4), total = True):
         super().__init__()

@@ -43,6 +43,9 @@
 - [x] add error catch when loading graphs (file not found when wrong path bc of computer)
 - [ ] load graph custom labels
 - [ ] lazy/parallel import for pyhegel
+- [ ] update spectro graph at each acc
+- [ ] use scan until abort for spectro read cont
+
 
 - [ ] Filterwheel/mh150/esp300 header func need to complete
 

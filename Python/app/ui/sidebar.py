@@ -682,6 +682,11 @@ class UI_AndorCamera(DraggableFrame):
         self._worker_temp = None
         self._thread_temp = None
         self.val = None
+        self.cont_reading = False
+        
+        self._cont_worker = None
+        self._cont_thread = None
+        
         self._build()
         
         
@@ -716,18 +721,19 @@ class UI_AndorCamera(DraggableFrame):
         validator = QIntValidator(-100, 20)
         self.lle_tgt_temp.line_edit.setValidator(validator)
         self.lle_tgt_temp.line_edit.editingFinished.connect(self.change_target_temperature)
+        self.lle_tgt_temp.setFixedWidth(65)
         
         
         self.lle_cur_temp = LabeledLineEdit('Temp (\u00b0C)')
         self.lle_cur_temp.line_edit.setEnabled(False)
         self.lle_cur_temp.line_edit.setFixedWidth(60)
-        
+        self.lle_cur_temp.setFixedWidth(65)
         
         
         self.btn_cont_acq = QCheckBox()
         self.btn_cont_acq.setText('Cont. acq.')
         self.btn_cont_acq.setLayoutDirection(Qt.RightToLeft)
-        
+        self.btn_cont_acq.toggled.connect(self.on_continuous_toggled)
         
         self.btn_save = QCheckBox()
         self.btn_save.setText('save')
@@ -810,7 +816,8 @@ class UI_AndorCamera(DraggableFrame):
 
 
     def start_measure(self, checked = False):
-        if not checked:
+        if not checked or self.cont_reading:
+            self._stop_continuous_read()
             self._abort_measure()
             self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Aborting spectrum acquisition.")
             return
@@ -835,9 +842,6 @@ class UI_AndorCamera(DraggableFrame):
                 "Andor Spectro error",
                 "Spectrometer not found.",
             )
-            self.btn_read_cont.blockSignals(True)
-            self.btn_read_cont.setChecked(False)
-            self.btn_read_cont.blockSignals(False)
             return
         
         
@@ -855,7 +859,7 @@ class UI_AndorCamera(DraggableFrame):
         
         
         if self.main.graph_spectrometer is None:
-            self.main.graph_spectrometer = SpectrometerGraph(self.main)
+            self.main.graph_spectrometer = SpectrometerGraph(self.main, parent = self)
             self.main.graph_spectrometer.show()
         else:
             self.main.graph_spectrometer.raise_()
@@ -962,8 +966,112 @@ class UI_AndorCamera(DraggableFrame):
         self.main.statusBar().showMessage(f"[{datetime.now().strftime("%H:%M:%S")}] Measurement error: {message}")
         QMessageBox.critical(self, "Measurement error", message)      
 
+     
+    def on_continuous_toggled(self, checked):
+        if checked:
+            self._start_continuous_read()
+        else:
+            self._stop_continuous_read()
+        
+    def _start_continuous_read(self):
+        device_manager = getattr(
+            self.main,
+            "device_manager",
+            None,
+        )
+        
+        device = device_manager.devices.get("Andor Spectro")
+        
+        
+        if device is None:  
+            QMessageBox.warning(
+                self,
+                "Andor Spectro error",
+                "Spectrometer not found.",
+            )
+            self.btn_read_cont.blockSignals(True)
+            self.btn_read_cont.setChecked(False)
+            self.btn_read_cont.blockSignals(False)
+            return
+        
+        if hasattr(self, '_cont_thread') and self._cont_thread is not None and self._cont_thread.isRunning():
+            self._stop_continuous_read()
+            return
+        
+        
+        if self.main.graph_spectrometer is None:
+            self.main.graph_spectrometer = SpectrometerGraph(self.main, parent = self)
+            self.main.graph_spectrometer.show()
+        else:
+            self.main.graph_spectrometer.raise_()
+            
+        
+        device.camera.conf(
+            **{
+                "read_mode": "full_vertical_binning",
+                "exposure_time": int(self.lle_t_int_ms.line_edit.text())/1000.0,
+                "acq_mode": "single_scan",
+                "acc_N": 1
+            }
+            )
+        
+        
+        
+        self.btn_measure.blockSignals(True)
+        self.btn_measure.setChecked(True)
+        self.btn_measure.setText('Abort')
+        self.btn_measure.blockSignals(False)
+        
+        self.cont_reading = True
+        
+        meas_fn = device.read_spectrum
+
+        self._cont_thread = QThread()
+        self._cont_thread.setObjectName("Andor Camera Continuous Read Worker")
+        self._cont_worker = ContinuousReadWorker(meas_fn, interval_ms=50)
+        self._cont_worker.moveToThread(self._cont_thread)
+
+        self._cont_thread.started.connect(self._cont_worker.run)
+        self._cont_worker.reading.connect(self._on_continuous_reading)
+        self._cont_worker.error.connect(self._on_continuous_error)
+
+        self._cont_worker.finished.connect(self._cont_thread.quit)
+        self._cont_worker.finished.connect(self._cont_worker.deleteLater)
+        self._cont_thread.finished.connect(self._cont_thread.deleteLater)
+
+        self._cont_thread.finished.connect(self._clear_cont_refs)
+        self._cont_thread.start()
+
     def _stop_continuous_read(self):
-        pass
+        self.cont_reading = False
+        self.btn_cont_acq.blockSignals(True)
+        self.btn_cont_acq.setChecked(False)
+        self.btn_cont_acq.blockSignals(False)
+        self.btn_measure.blockSignals(True)
+        self.btn_measure.setChecked(False)
+        self.btn_measure.setText('Acquire')
+        self.btn_measure.blockSignals(False)
+        if hasattr(self, '_cont_worker'):
+            if self._cont_worker is not None:
+                self._cont_worker.stop()
+        
+    def _on_continuous_reading(self, value):
+        if self.main.graph_spectrometer is not None:
+            self.main.graph_spectrometer.update_val(value)
+
+    def _on_continuous_error(self, message):
+        self._stop_continuous_read()
+        QMessageBox.critical(self, "Measurement error", message)
+        
+    def _clear_cont_refs(self):
+        self._cont_thread = None
+        self._cont_worker = None
+
+    def _graph_closed(self):
+        self._stop_continuous_read()
+        self.btn_cont_acq.blockSignals(True)
+        self.btn_cont_acq.setChecked(False)
+        self.btn_cont_acq.blockSignals(False)
 
     def change_target_temperature(self,temperature = None):
         if temperature is None:

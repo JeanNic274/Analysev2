@@ -825,7 +825,11 @@ class FakeReadval:
         self.wavelengths = np.linspace(420.0, 550.0, self.pixels)
 
     def get(self,  bkg_rem=None, **kwargs):
-        time.sleep(0.1)
+        exposure = max(
+            float(self.camera._configuration.get("exposure_time", 0.1)),
+            0.0,
+        )
+        time.sleep(exposure)
 
         spectro = getattr(self.camera, "spectro", None)
         if spectro is not None:
